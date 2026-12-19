@@ -1,0 +1,49 @@
+/* Everything that flies over the picture. The glove, lines and words keep their
+   colours in light and dark, so they show up on any picture. */
+.effects {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.effects > * {
+  position: absolute;
+}
+
+.hand {
+  width: calc(var(--radius) * 1.9);
+  aspect-ratio: 200 / 260;
+  transform: translate(-50%, -48%) scaleX(var(--side));
+}
+
+.hand svg,
+.lines svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Swings from the wrist. */
+.hand svg {
+  transform-origin: 50% 92%;
+}
+
+.lines {
+  width: calc(var(--radius) * 2.9);
+  aspect-ratio: 1;
+  margin: calc(var(--radius) * -1.45);
+}
+
+.word {
+  padding: 0.1em 0.35em;
+  border: 3px solid #f4f4ef;
+  background: #101010;
+  color: #f4f4ef;
+  font-size: clamp(1.4rem, calc(var(--radius) * 0.42), 4.5rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  text-transform: uppercase;
+  white-space: nowrap;
+}

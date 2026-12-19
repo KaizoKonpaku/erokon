@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f4f4ef" media="(prefers-color-scheme: light)">
+    <title>erokon</title>
+    <meta name="description" content="Kon’s site for small things made for fun.">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="stylesheet" href="assets/site.css">
+    <link rel="modulepreload" href="assets/controls.js">
+    <link rel="modulepreload" href="assets/site.js">
+    <script src="assets/home.js" type="module"></script>
+    <script type="speculationrules">
+      { "prerender": [{ "where": { "href_matches": "./*" }, "eagerness": "moderate" }] }
+    </script>
+  </head>
+  <body>
+    <main class="frame home">
+      <h1 class="sr-only">erokon</h1>
+
+      <header class="bar">
+        <span>[ ~/erokon ]</span>
+        <button type="button" data-greet>[ what’s this? ]</button>
+      </header>
+
+      <div class="stage">
+        <div class="cells">
+          <section class="cell" data-slot="top-left" data-game>
+            <div class="cell__inner">
+              <h2 class="cell__title"><a href="suss" aria-expanded="false" aria-controls="suss-detail">suss</a></h2>
+              <div class="detail" id="suss-detail" hidden>
+                <p class="detail__over">game 1</p>
+                <p class="detail__body">One question, a few answers to choose from and a pile of pictures. Guess the right answer for each one, alone or with friends.</p>
+                <p class="detail__aside" data-suss-count>a guessing game</p>
+                <div class="buttons">
+                  <button class="button" type="button" data-shut>[ not now ]</button>
+                  <a class="button button--main" href="suss">[ play suss → ]</a>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="cell" data-slot="top-right" data-game>
+            <div class="cell__inner">
+              <h2 class="cell__title"><a href="bulge" aria-expanded="false" aria-controls="bulge-detail">bulge</a></h2>
+              <div class="detail" id="bulge-detail" hidden>
+                <p class="detail__over">game 2</p>
+                <p class="detail__body">Pick a picture, then press and hold on it. The part you press swells up.</p>
+                <p class="detail__aside">bring your own picture</p>
+                <div class="buttons">
+                  <button class="button" type="button" data-shut>[ not now ]</button>
+                  <a class="button button--main" href="bulge">[ bulge something → ]</a>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="cell" data-slot="bottom-left" data-game>
+            <div class="cell__inner">
+              <h2 class="cell__title"><a href="slap" aria-expanded="false" aria-controls="slap-detail">slap</a></h2>
+              <div class="detail" id="slap-detail" hidden>
+                <p class="detail__over">game 3</p>
+                <p class="detail__body">Pick a picture, then press a spot on it. A big cartoon hand swings in and slaps it.</p>
+                <p class="detail__aside">sound up for this one</p>
+                <div class="buttons">
+                  <button class="button" type="button" data-shut>[ not now ]</button>
+                  <a class="button button--main" href="slap">[ slap something → ]</a>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="cell" data-slot="bottom-right" data-game>
+            <div class="cell__inner">
+              <h2 class="cell__title"><a href="squash" aria-expanded="false" aria-controls="squash-detail">squash</a></h2>
+              <div class="detail" id="squash-detail" hidden>
+                <p class="detail__over">game 4</p>
+                <p class="detail__body">Pick a picture, then grab a part of it and drag. It squeezes and stretches like rubber.</p>
+                <p class="detail__aside">it jiggles back</p>
+                <div class="buttons">
+                  <button class="button" type="button" data-shut>[ not now ]</button>
+                  <a class="button button--main" href="squash">[ squeeze something → ]</a>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <button class="mark" type="button" data-greet aria-label="About this site">
+          <span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span>
+        </button>
+      </div>
+
+      <footer class="bar bar--end">
+        <span>made by kon</span>
+        <span>4 games so far</span>
+      </footer>
+    </main>
+
+    <dialog class="greeting" aria-labelledby="greeting-title">
+      <div class="greeting__tab">[ hi ]</div>
+      <div class="greeting__body">
+        <p class="greeting__over">erokon</p>
+        <h2 id="greeting-title" tabindex="-1">I’m Kon</h2>
+        <p class="greeting__lead">This is my site for things I make for fun.</p>
+        <p class="greeting__more">There are four games up: suss, bulge, slap and squash. I’ll add more as I make them.</p>
+      </div>
+      <button class="greeting__go" type="button">[ come in ]</button>
+    </dialog>
+  </body>
+</html>

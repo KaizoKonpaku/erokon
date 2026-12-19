@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f4f4ef" media="(prefers-color-scheme: light)">
+    <title>slap / erokon</title>
+    <meta name="description" content="Pick a picture and a big cartoon hand slaps it wherever you press. Made by Kon.">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="stylesheet" href="assets/site.css">
+    <link rel="stylesheet" href="assets/board.css">
+    <link rel="stylesheet" href="assets/slap/slap.css">
+    <link rel="modulepreload" href="assets/board.js">
+    <link rel="modulepreload" href="assets/controls.js">
+    <link rel="modulepreload" href="assets/pictures.js">
+    <link rel="modulepreload" href="assets/site.js">
+    <link rel="modulepreload" href="assets/slap/clap.js">
+    <link rel="modulepreload" href="assets/slap/jelly.js">
+    <script src="assets/slap/slap.js" type="module"></script>
+  </head>
+  <body>
+    <main class="frame frame--full">
+      <header class="bar">
+        <span>[ ~/erokon/slap ]</span>
+        <a href="./">[ ← home ]</a>
+      </header>
+
+      <input class="sr-only" id="picture" type="file" accept="image/*" tabindex="-1" aria-label="Picture">
+
+      <section class="tools" aria-label="Tools" hidden>
+        <p class="tools__hint">Press a spot to slap it. Hold longer to hit harder.</p>
+        <label class="tools__size">
+          <span>size</span>
+          <input type="range" min="8" max="40" value="18" data-size>
+        </label>
+        <div class="buttons">
+          <button class="button" type="button" data-sound>[ sound on ]</button>
+        </div>
+      </section>
+
+      <div class="stage" data-open="top-left">
+        <section class="sheet" data-intro>
+          <h1 class="sheet__title">slap</h1>
+          <div class="detail">
+            <p class="detail__over">game 3</p>
+            <p class="detail__body">Pick a picture. Press anywhere on it and a big cartoon hand slaps that spot. Hold before you let go and it hits harder.</p>
+            <p class="detail__aside">your picture never leaves this device</p>
+            <div class="buttons">
+              <button class="button button--main" type="button" data-choose>[ pick a picture ]</button>
+            </div>
+            <p class="message" role="status" data-message></p>
+          </div>
+        </section>
+
+        <div class="mark" aria-hidden="true"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></div>
+
+        <div class="board" hidden>
+          <div class="board__fit">
+            <canvas tabindex="0" role="img" aria-label="Your picture. Move with the arrow keys and press space to slap. Plus and minus change the size."></canvas>
+            <div class="effects" aria-hidden="true"></div>
+            <div class="ring" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="bar bar--end">
+        <span data-foot>made by kon</span>
+        <button type="button" data-choose data-another hidden>[ new picture ]</button>
+      </footer>
+    </main>
+
+    <template id="hand-template">
+      <div class="hand"><svg viewBox="0 0 200 260"><use href="#glove"/></svg></div>
+    </template>
+    <template id="lines-template">
+      <div class="lines"><svg viewBox="-110 -110 220 220"><use href="#lines"/></svg></div>
+    </template>
+    <template id="word-template"><strong class="word"></strong></template>
+
+    <svg class="sr-only" aria-hidden="true">
+      <defs>
+        <g id="glove-shapes">
+          <rect x="54" y="118" width="102" height="98" rx="32"/>
+          <rect x="54" y="38" width="24" height="112" rx="12" transform="rotate(-11 66 150)"/>
+          <rect x="80" y="14" width="24" height="130" rx="12" transform="rotate(-3 92 150)"/>
+          <rect x="107" y="22" width="24" height="124" rx="12" transform="rotate(5 119 150)"/>
+          <rect x="132" y="52" width="23" height="100" rx="11.5" transform="rotate(14 143 152)"/>
+          <rect x="52" y="104" width="27" height="92" rx="13.5" transform="rotate(-50 66 182)"/>
+          <rect x="60" y="208" width="90" height="36" rx="12"/>
+        </g>
+        <g id="glove">
+          <use href="#glove-shapes" fill="#101010" stroke="#101010" stroke-width="11"/>
+          <use href="#glove-shapes" fill="#f4f4ef"/>
+          <path d="M82 158v24M105 154v28M128 158v24M66 213h78" fill="none" stroke="#101010" stroke-linecap="round" stroke-width="5"/>
+        </g>
+        <path id="spike" d="M-6-70 0-108 6-70Z" fill="#f4f4ef" stroke="#101010" stroke-linejoin="round" stroke-width="3"/>
+        <path id="spike-short" d="M-4-72 0-92 4-72Z" fill="#f4f4ef" stroke="#101010" stroke-linejoin="round" stroke-width="3"/>
+        <g id="lines">
+            <use href="#spike" transform="rotate(8)"/>
+            <use href="#spike-short" transform="rotate(38)"/>
+            <use href="#spike" transform="rotate(68)"/>
+            <use href="#spike-short" transform="rotate(98)"/>
+            <use href="#spike" transform="rotate(128)"/>
+            <use href="#spike-short" transform="rotate(158)"/>
+            <use href="#spike" transform="rotate(188)"/>
+            <use href="#spike-short" transform="rotate(218)"/>
+            <use href="#spike" transform="rotate(248)"/>
+            <use href="#spike-short" transform="rotate(278)"/>
+            <use href="#spike" transform="rotate(308)"/>
+            <use href="#spike-short" transform="rotate(338)"/>
+        </g>
+      </defs>
+    </svg>
+  </body>
+</html>

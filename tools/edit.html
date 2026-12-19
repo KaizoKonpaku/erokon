@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f4f4ef" media="(prefers-color-scheme: light)">
+    <title>edit suss / erokon</title>
+    <meta name="description" content="Set up the suss game.">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon.png">
+    <link rel="stylesheet" href="/assets/site.css">
+    <link rel="stylesheet" href="/tools/edit.css">
+    <script src="/tools/edit.js" type="module"></script>
+  </head>
+  <body>
+    <main class="frame frame--full">
+      <header class="bar">
+        <span>[ ~/erokon/suss/edit ]</span>
+        <a href="/suss">[ play it → ]</a>
+      </header>
+
+      <form class="page" data-form novalidate>
+        <section class="part">
+          <h1 class="part__head"><label for="question">The question</label></h1>
+          <div class="part__body">
+            <p>It’s the same for every picture.</p>
+            <input class="input" id="question" type="text" maxlength="120" autocomplete="off" placeholder="Is this one suss?">
+          </div>
+        </section>
+
+        <section class="part">
+          <h2 class="part__head"><span>The options</span><span data-option-count></span></h2>
+          <div class="part__body">
+            <p>Players choose from these on every picture. Add up to 50. You can paste a list, one per line.</p>
+            <div class="choices" data-options></div>
+            <div class="buttons">
+              <button class="button" type="button" data-add-option>[ add an option ]</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="part">
+          <h2 class="part__head"><span>The pictures</span><span data-picture-count></span></h2>
+          <div class="part__body part__body--wide">
+            <p>Click the right answer under each picture. Players see them in a random order.</p>
+            <div class="drop" data-drop>
+              <div class="cards" data-pictures></div>
+              <label class="drop__add">
+                <input class="sr-only" type="file" accept="image/*" multiple data-files>
+                <span>[ choose pictures ]</span>
+                <small>or drop them here, or paste</small>
+              </label>
+            </div>
+          </div>
+        </section>
+      </form>
+
+      <div class="save">
+        <p role="status" data-message></p>
+        <button class="button button--main" type="button" data-save>[ save ]</button>
+      </div>
+
+      <footer class="bar bar--end">
+        <span>only on this computer</span>
+        <span>suss</span>
+      </footer>
+    </main>
+  </body>
+</html>

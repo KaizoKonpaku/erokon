@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f4f4ef" media="(prefers-color-scheme: light)">
+    <title>bulge / erokon</title>
+    <meta name="description" content="Pick a picture, then press on it to make parts of it bulge. Made by Kon.">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="stylesheet" href="assets/site.css">
+    <link rel="stylesheet" href="assets/board.css">
+    <link rel="modulepreload" href="assets/press.js">
+    <link rel="modulepreload" href="assets/board.js">
+    <link rel="modulepreload" href="assets/controls.js">
+    <link rel="modulepreload" href="assets/pictures.js">
+    <link rel="modulepreload" href="assets/site.js">
+    <link rel="modulepreload" href="assets/warp.js">
+    <script src="assets/bulge/bulge.js" type="module"></script>
+  </head>
+  <body>
+    <main class="frame frame--full">
+      <header class="bar">
+        <span>[ ~/erokon/bulge ]</span>
+        <a href="./">[ ← home ]</a>
+      </header>
+
+      <input class="sr-only" id="picture" type="file" accept="image/*" tabindex="-1" aria-label="Picture">
+
+      <section class="tools" aria-label="Tools" hidden>
+        <p class="tools__hint">Press and hold on the picture.</p>
+        <label class="tools__size">
+          <span>size</span>
+          <input type="range" min="5" max="50" value="18" data-size>
+        </label>
+        <div class="buttons">
+          <button class="button" type="button" data-undo disabled>[ undo ]</button>
+          <button class="button" type="button" data-reset disabled>[ start over ]</button>
+          <button class="button button--main" type="button" data-save>[ save it ]</button>
+        </div>
+      </section>
+
+      <div class="stage" data-open="top-left">
+        <section class="sheet" data-intro>
+          <h1 class="sheet__title">bulge</h1>
+          <div class="detail">
+            <p class="detail__over">game 2</p>
+            <p class="detail__body">Pick a picture. Press and hold on any part of it, and that part swells up. Drag to move it around before you let go.</p>
+            <p class="detail__aside">your picture never leaves this device</p>
+            <div class="buttons">
+              <button class="button button--main" type="button" data-choose>[ pick a picture ]</button>
+            </div>
+            <p class="message" role="status" data-message></p>
+          </div>
+        </section>
+
+        <div class="mark" aria-hidden="true"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></div>
+
+        <div class="board" hidden>
+          <div class="board__fit">
+            <canvas tabindex="0" role="img" aria-label="Your picture. Move with the arrow keys and hold space to bulge. Plus and minus change the size."></canvas>
+            <div class="ring" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="bar bar--end">
+        <span data-foot>made by kon</span>
+        <button type="button" data-choose data-another hidden>[ new picture ]</button>
+      </footer>
+    </main>
+  </body>
+</html>

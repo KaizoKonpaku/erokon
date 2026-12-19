@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f4f4ef" media="(prefers-color-scheme: light)">
+    <title>nothing here / erokon</title>
+    <meta name="description" content="There is nothing at this address.">
+    <script>
+      // This page shows up at any address, so it has to find where the site starts.
+      const base = document.createElement("base");
+      base.href = location.hostname.endsWith(".github.io") ? `/${location.pathname.split("/")[1]}/` : "/";
+      document.head.append(base);
+    </script>
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="stylesheet" href="assets/site.css">
+  </head>
+  <body>
+    <main class="frame frame--full">
+      <header class="bar">
+        <span>[ ~/erokon/??? ]</span>
+        <a href="./">[ ← home ]</a>
+      </header>
+      <div class="stage" data-open="top-left">
+        <section class="sheet">
+          <h1 class="sheet__title">nothing here</h1>
+          <div class="detail">
+            <p class="detail__body">I haven’t made anything at this address.</p>
+            <div class="buttons"><a class="button button--main" href="./">[ go home ]</a></div>
+          </div>
+        </section>
+        <div class="mark" aria-hidden="true"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></div>
+      </div>
+    </main>
+  </body>
+</html>

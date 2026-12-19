@@ -1,0 +1,275 @@
+.ask {
+  display: flex;
+  min-height: 5rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.ask__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ask__question {
+  margin: 0;
+  font-size: clamp(1rem, 2vw, 1.3rem);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+}
+
+.ask__question::before {
+  content: "# ";
+}
+
+.ask__question:focus {
+  outline: none;
+}
+
+.ask__reply {
+  margin: 0.3rem 0 0;
+}
+
+/* Whose turn it is. */
+.ask__reply strong {
+  padding: 0.15em 0.45em;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.shown {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0.75rem;
+  background: var(--panel);
+  object-fit: contain;
+}
+
+.options {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  max-height: 42%;
+  overflow: auto;
+  padding: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.option {
+  position: relative;
+  display: grid;
+  min-height: 3.9rem;
+  align-content: center;
+  justify-items: center;
+  padding: 0.4rem 1.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+  transition:
+    background-color var(--quick) ease,
+    color var(--quick) ease;
+}
+
+.option:is(:focus-visible, :active):enabled,
+.option[data-result="answer"] {
+  background: var(--ink);
+  color: var(--paper);
+  outline-color: var(--ink);
+}
+
+.option:disabled {
+  cursor: default;
+}
+
+.option[data-result="missed"] {
+  background: var(--hatch);
+}
+
+.option[data-result="missed"] span {
+  padding-inline: 0.4em;
+  background: var(--paper);
+}
+
+.option[data-result="other"] {
+  opacity: 0.45;
+}
+
+/* The number key that picks it. */
+.option__key {
+  position: absolute;
+  top: 0.35rem;
+  left: 0.6rem;
+  display: none;
+  font-size: 0.68rem;
+  font-weight: 400;
+  opacity: 0.62;
+}
+
+.option__who {
+  font-size: 0.72rem;
+  font-weight: 400;
+}
+
+.option__who:empty {
+  display: none;
+}
+
+.score {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Centred while it fits, scrolls from the top once it doesn't. */
+.sheet {
+  justify-content: flex-start;
+}
+
+.sheet__title {
+  max-width: 100%;
+  margin-top: auto;
+  overflow-wrap: anywhere;
+}
+
+.sheet .detail {
+  margin-bottom: auto;
+}
+
+.players {
+  display: grid;
+  gap: 1rem;
+}
+
+.players__count {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.players__count .button {
+  width: 2.75rem;
+  padding: 0;
+  font-size: 1.1rem;
+}
+
+.players__count output {
+  min-width: 7rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.players__names {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tally {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.tally span {
+  width: 1rem;
+  height: 3rem;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.tally .is-right {
+  background: var(--ink);
+}
+
+.scores {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scores li {
+  display: grid;
+  align-items: center;
+  gap: 1rem;
+  grid-template-columns: minmax(4rem, 10rem) 1fr auto;
+  overflow-wrap: anywhere;
+}
+
+.scores .is-winner {
+  font-weight: 700;
+}
+
+.scores .tally {
+  gap: 0.3rem;
+}
+
+.scores .tally span {
+  width: 0.6rem;
+  height: 1.5rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .option:enabled:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .option__key {
+    display: block;
+  }
+}
+
+@media (max-width: 640px) {
+  .ask {
+    min-height: 4.5rem;
+    padding: 0.75rem;
+  }
+
+  .ask .button {
+    padding-inline: 0.6rem;
+    font-size: 0.65rem;
+  }
+
+  .shown {
+    padding: 0.4rem;
+  }
+
+  .options {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: 0.4rem;
+    padding: 0.5rem;
+  }
+
+  .option {
+    min-height: 3.5rem;
+    padding-inline: 0.6rem;
+  }
+
+  /* The names need the room more than the mark does. */
+  .sheet[data-setup] {
+    padding-bottom: 1rem;
+  }
+
+  .sheet[data-setup]:not([hidden]) ~ .mark {
+    display: none;
+  }
+}

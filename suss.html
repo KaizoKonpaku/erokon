@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f4f4ef" media="(prefers-color-scheme: light)">
+    <title>suss / erokon</title>
+    <meta name="description" content="A picture guessing game by Kon, for one player or a group.">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="stylesheet" href="assets/site.css">
+    <link rel="stylesheet" href="assets/suss/suss.css">
+    <link rel="modulepreload" href="assets/controls.js">
+    <link rel="modulepreload" href="assets/site.js">
+    <script src="assets/suss/suss.js" type="module"></script>
+  </head>
+  <body>
+    <main class="frame frame--full">
+      <header class="bar">
+        <span>[ ~/erokon/suss ]</span>
+        <a href="./">[ ← home ]</a>
+      </header>
+
+      <div class="ask" data-playing hidden>
+        <div class="ask__text">
+          <h1 class="ask__question" tabindex="-1"></h1>
+          <p class="ask__reply" role="status"></p>
+        </div>
+        <button class="button button--main" type="button" data-next hidden></button>
+      </div>
+
+      <div class="stage">
+        <img class="shown" data-playing alt="" draggable="false" hidden>
+
+        <form class="sheet" data-setup novalidate hidden>
+          <h1 class="sheet__title" tabindex="-1">who’s playing?</h1>
+          <div class="detail">
+            <p class="detail__over" data-about></p>
+            <div class="detail__body players">
+              <div class="players__count" role="group" aria-label="Number of players">
+                <button class="button" type="button" data-fewer aria-label="One player less">−</button>
+                <output data-count></output>
+                <button class="button" type="button" data-more aria-label="One player more">+</button>
+              </div>
+              <ol class="players__names" data-names></ol>
+            </div>
+            <p class="detail__aside" data-how></p>
+            <div class="buttons">
+              <a class="button" href="suss/edit" data-edit hidden>[ edit the game ]</a>
+              <button class="button button--main" type="submit">[ start → ]</button>
+            </div>
+          </div>
+        </form>
+
+        <section class="sheet" data-message hidden>
+          <h1 class="sheet__title" tabindex="-1"></h1>
+          <div class="detail">
+            <p class="detail__over"></p>
+            <div class="detail__body"></div>
+            <p class="detail__aside"></p>
+            <div class="buttons">
+              <a class="button" href="./">[ home ]</a>
+              <a class="button button--main" href="suss/edit" data-edit hidden>[ add pictures ]</a>
+              <button class="button" type="button" data-players hidden>[ change players ]</button>
+              <button class="button button--main" type="button" data-again hidden>[ play again ]</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="mark" aria-hidden="true" hidden><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></div>
+      </div>
+
+      <div class="options" data-playing role="group" aria-label="Answers" hidden></div>
+
+      <footer class="bar bar--end">
+        <span data-progress>made by kon</span>
+        <span class="score" data-score></span>
+      </footer>
+    </main>
+  </body>
+</html>

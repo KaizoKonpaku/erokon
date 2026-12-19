@@ -1,0 +1,228 @@
+.page {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+
+.part {
+  border-bottom: 1px solid var(--line);
+}
+
+.part__head {
+  display: flex;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0;
+  padding: 0.75rem clamp(1rem, 2.5vw, 1.5rem);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+h1.part__head label::before {
+  content: "# ";
+}
+
+h2.part__head span:first-child::before {
+  content: "## ";
+}
+
+.part__head span + span {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.part__body {
+  display: grid;
+  width: min(100%, 96ch);
+  gap: 1.25rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+}
+
+.part__body--wide {
+  width: min(100%, 84rem);
+}
+
+.part__body > p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.drop {
+  border: 1px dashed var(--line);
+}
+
+.drop.is-over {
+  border-color: var(--ink);
+  background: var(--panel);
+}
+
+.drop__add {
+  display: grid;
+  min-height: 7rem;
+  align-content: center;
+  justify-items: center;
+  cursor: pointer;
+}
+
+.drop__add span {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.drop__add small {
+  color: var(--ink-soft);
+  font-size: inherit;
+}
+
+.drop__add:hover span,
+.drop__add:has(:focus-visible) span {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.choices {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+}
+
+.choice {
+  display: flex;
+}
+
+.choice .remove {
+  width: 2.75rem;
+  flex: 0 0 auto;
+  border-left: 0;
+}
+
+.remove {
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+}
+
+.remove:is(:hover, :focus-visible) {
+  background: var(--ink);
+  color: var(--paper);
+  outline-color: var(--ink);
+}
+
+.remove:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.cards {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+}
+
+.cards:not(:empty) {
+  padding: 0.5rem;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+/* Still needs an answer, and you tried to save. */
+.card.is-missing {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.card img {
+  display: block;
+  width: 100%;
+  height: 11rem;
+  background: var(--panel);
+  object-fit: contain;
+}
+
+.card > .remove {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  width: 2rem;
+  height: 2rem;
+}
+
+.card__answers {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0.35rem;
+  max-height: 15rem;
+  overflow: auto;
+  padding: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.card__answers p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.card__answers button {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.card__answers button:is(:hover, :focus-visible) {
+  border-color: var(--ink);
+}
+
+.card__answers button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+.card .input {
+  min-height: 2.5rem;
+  border-width: 1px 0 0;
+}
+
+.save {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.save p {
+  margin: 0;
+}
