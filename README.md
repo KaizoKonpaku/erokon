@@ -6,6 +6,8 @@ Kon's site for small games: https://kaizokonpaku.github.io/erokon/
 - `/bulge`: pick a picture and make parts of it bulge, all inside the browser
 - `/squash`: pick a picture, then drag or pinch parts of it like rubber. They jiggle back or stay
 - `/slap`: pick a picture and a cartoon hand slaps it wherever you press
+- `/suck`: make a person in a lot of detail, then play with them on a 3D island
+- `/slingshot`: a 3D slingshot, two people to hit, and any 3D model you bring
 
 ```sh
 python3 tools/serve.py

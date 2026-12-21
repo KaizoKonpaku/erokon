@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f4f4ef" media="(prefers-color-scheme: light)">
+    <title>slingshot / erokon</title>
+    <meta name="description" content="A big slingshot, two realistic people to aim at, and any 3D model you bring. Made by Kon.">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="stylesheet" href="assets/site.css">
+    <link rel="stylesheet" href="assets/suck/suck.css">
+    <link rel="modulepreload" href="assets/suck/lib/three.js">
+    <link rel="modulepreload" href="assets/suck/lib/rapier.js">
+    <script src="assets/slingshot/slingshot.js" type="module"></script>
+  </head>
+  <body>
+    <main class="frame frame--full">
+      <header class="bar">
+        <span>[ ~/erokon/slingshot ]</span>
+        <a href="./">[ ← home ]</a>
+      </header>
+
+      <div class="stage stage--world" data-open="top-left">
+        <canvas tabindex="0" aria-label="The slingshot. Aim with the arrow keys, hold space to pull back and let go to shoot."></canvas>
+
+        <div class="hud" hidden>
+          <div class="hud__menu" role="group" aria-label="Menus">
+            <button class="button" type="button" data-panel="models">models</button>
+            <button class="button" type="button" data-panel="place">place</button>
+            <button class="button" type="button" data-look aria-pressed="false">look around</button>
+            <button class="button" type="button" data-reset>reset</button>
+          </div>
+          <p class="hud__hint" role="status" hidden></p>
+        </div>
+
+        <aside class="panel" aria-label="Panel" hidden></aside>
+
+        <section class="sheet" data-intro>
+          <h1 class="sheet__title">slingshot</h1>
+          <div class="detail">
+            <p class="detail__over">a new one</p>
+            <p class="detail__body">Pull the pouch back, aim and let go. Two people are waiting at the other end, and you can bring your own 3D models too.</p>
+            <p class="detail__aside">it’s a big one, about 23 MB the first time</p>
+            <div class="buttons">
+              <button class="button button--main" type="button" data-go disabled>[ let me shoot → ]</button>
+            </div>
+            <p class="message" role="status" data-message>Loading…</p>
+          </div>
+        </section>
+
+        <div class="mark" aria-hidden="true"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></div>
+      </div>
+
+      <footer class="bar bar--end">
+        <span data-foot>made by kon</span>
+        <button type="button" data-full>[ full screen ]</button>
+      </footer>
+    </main>
+  </body>
+</html>

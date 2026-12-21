@@ -1,0 +1,378 @@
+import { setControls } from "../controls.js";
+import "../site.js";
+import { Bits } from "./bits.js";
+import { Builder } from "./builder.js";
+import { cleanLook, Editor } from "./editor.js";
+import { Crowd } from "./folk.js";
+import { Inputs } from "./inputs.js";
+import { buildLand, groundAt } from "./land.js";
+import * as THREE from "./lib/three.js";
+import { EMOTES, freshLook } from "./looks.js";
+import * as noise from "./noise.js";
+import { button, choices, download, heading, make, note, recall, remember, row, slider, swatches, toggle } from "./panel.js";
+import { loadKit } from "./person.js";
+import { Player } from "./player.js";
+import { SHAPES } from "./soft.js";
+import { QUALITY, Stage } from "./stage.js";
+import { setUpToys } from "./toys.js";
+import { PARTS, STUFFS, THINGS, World } from "./world.js";
+
+const find = (selector) => document.querySelector(selector);
+const V = THREE.Vector3;
+const canvas = find("canvas"), area = find(".stage"), panel = find(".panel"), hud = find(".hud"), intro = find("[data-intro]"), status = find("[data-message]"), hint = find(".hud__hint"), labels = find(".labels");
+const touch = matchMedia("(pointer: coarse)").matches;
+const game = { playing: false, open: "", time: 1, slow: false, sky: recall("sky", "day") };
+const options = { quality: recall("quality", ""), people: recall("people-count", null), look: recall("look-speed", 1), vacuum: recall("vacuum-size", 1), wind: 1, gravity: 9.81 };
+
+const tell = (text) => { status.textContent = text; };
+let toldUntil = 0;
+const say = (text, seconds = 3) => { hint.textContent = text; hint.hidden = false; toldUntil = performance.now() + seconds * 1000; };
+
+// ---- getting everything ready
+let stage, land, world, kit, inputs, player, crowd, builder, editor, bits, buggy;
+
+const start = async () => {
+  tell("Loading the island…");
+  stage = new Stage(canvas);
+  stage.setQuality(options.quality || (touch ? "medium" : "high"));
+  bits = new Bits(stage.scene);
+  stage.onSky = (name, look) => {
+    bits.light.value = { day: 1, sunset: 0.75, cloudy: 0.8, night: 0.16 }[name];
+    for (const glow of stage.glows ?? []) glow.material.color.set(look.lamps ? "#fff0cf" : "#8a8478");
+    if (world) world.sky = name;
+  };
+  const people = loadKit();
+  people.catch(() => {});
+  await stage.setSky(game.sky);
+  land = await buildLand(stage);
+  tell("Loading people…");
+  kit = await people;
+  world = await World.create(stage, land, bits);
+  world.sky = game.sky;
+  inputs = new Inputs(canvas);
+  inputs.speed = options.look;
+  player = new Player(world, kit, inputs, stage.camera);
+  player.vacuum.power = options.vacuum;
+  player.teleport(new V(0, groundAt(0, 8) + 0.05, 8));
+  player.yaw = Math.PI;
+  const mine = recall("me", null);
+  await player.dress(cleanLook(mine ?? freshLook("male"), kit.sliders.list));
+  tell("Putting the toys out…");
+  ({ buggy } = await setUpToys(world, stage));
+  for (const part of recall("built", []).slice(0, 1500)) world.build({ ...part, yours: true }).catch(() => {});
+  stage.setSky(game.sky);
+  crowd = new Crowd(world, kit, player);
+  builder = new Builder(world, player);
+  editor = new Editor({ player, kit, panel, stage, close: () => shut() });
+  for (const person of world.people) person.person.floorAt = groundAt;
+  player.person.floorAt = groundAt;
+  wireUp();
+  player.pose(0.016);
+  frame(performance.now());
+  tell("");
+  for (const element of document.querySelectorAll("[data-go]")) element.disabled = false;
+  find("[data-go='play']").focus({ preventScroll: true });
+  crowd.setCount(options.people ?? stage.level.people);
+};
+
+// ---- panels
+const PANELS = {
+  things: () => {
+    const front = (up = 1.2, far = 2.6) => player.at.clone().add(new V(Math.sin(player.eyeYaw) * far, up, Math.cos(player.eyeYaw) * far));
+    const soft = (game.softly ??= { shape: "blob", size: 5, softness: 0.6, wobble: 0.7, colour: "#e0457b" });
+    const last = () => [...world.softs].findLast((one) => one.yours);
+    const live = (part) => { Object.assign(soft, part); const one = last(); if (one && !("size" in part) && !("shape" in part)) { one.feel(soft.softness, soft.wobble); one.mesh.material.color.set(soft.colour); one.mesh.material.sheenColor.set(soft.colour); one.mesh.material.emissive.set(soft.colour); Object.assign(one.options, part); } };
+    return [
+      heading("squishy things"), note("Jump on them, or hold one with your hands and pull."),
+      choices("shape", Object.keys(SHAPES).map((name) => [name, name]), soft.shape, (shape) => live({ shape })),
+      slider("size", soft.size, { low: 1, high: 16, start: 5, step: 2, show: (n) => `${n} m`, input: (size) => live({ size }) }), slider("softness", soft.softness, { start: 0.6, input: (softness) => live({ softness }) }), slider("wobble", soft.wobble, { start: 0.7, input: (wobble) => live({ wobble }) }),
+      swatches("colour", soft.colour, { colours: ["#e0457b", "#d83a30", "#f0a030", "#35b06a", "#2f6fd0", "#7b3fd0", "#f4f4ef"], input: (colour) => live({ colour }) }),
+      row(button("[ drop one in ]", () => {
+        const mine = [...world.softs].filter((one) => one.yours);
+        if (mine.length >= 8) world.remove(mine[0]);
+        const one = world.addSoft({ ...soft, detail: touch ? 9 : soft.size > 9 ? 13 : 11, at: front(2, soft.size * 0.65 + 1.5).toArray() });
+        one.yours = true;
+        noise.squish(1.2);
+      }, { main: true })),
+      heading("objects"), make("div", { className: "chips" }, ...Object.entries(THINGS).map(([kind, [, label]]) => button(label, async () => { const extra = [...world.things].filter((thing) => thing.spawned); if (extra.length > 160) world.remove(extra[0]); const thing = await world.spawn(kind, front()); thing.spawned = true; noise.place(); }))),
+      heading("tidy up"), row(button("clear what I added", () => { for (const thing of [...world.things]) if (thing.spawned && !thing.stored) world.remove(thing); for (const one of [...world.softs]) if (one.yours) world.remove(one); say("Tidy again."); }), button("bring the buggy here", () => { if (buggy.thing.stored) return; buggy.thing.body.setTranslation(front(1.4, 4), true); buggy.thing.body.setLinvel({ x: 0, y: 0, z: 0 }, true); buggy.thing.body.setAngvel({ x: 0, y: 0, z: 0 }, true); buggy.thing.body.setRotation(new THREE.Quaternion().setFromAxisAngle(new V(0, 1, 0), player.eyeYaw + 1.57), true); })),
+    ];
+  },
+  moves: () => [
+    note("Pick one and the panel closes. G does the last one again."),
+    make("div", { className: "chips" }, ...EMOTES.map(([name, label]) => button(label, () => { shut(); player.emote(name); }))),
+    heading("silly"), make("div", { className: "chips" }, button("fall over", () => { shut(); player.flop(new V(Math.sin(player.yaw) * 4, 4, Math.cos(player.yaw) * 4)); }), button("everyone dance", () => { shut(); for (const one of crowd.list) if (!one.held && !one.ragdoll) { one.doing = "dance"; one.left = 14; one.animator.play(["dance", "macarena", "twist", "chicken"][Math.floor(Math.random() * 4)]); } }), button("everyone fall over", () => { shut(); for (const one of crowd.list) one.flop(new V(Math.random() * 6 - 3, 4, Math.random() * 6 - 3)); }), button("big bang", () => { shut(); noise.boom(); player.kick = 2; world.blast(player.at.clone().addScaledVector(new V(Math.sin(player.eyeYaw), 0, Math.cos(player.eyeYaw)), 4), 14, 15, player); })),
+  ],
+  world: () => [
+    choices("time", [["day", "day"], ["sunset", "sunset"], ["cloudy", "cloudy"], ["night", "night"]], game.sky, async (sky) => { game.sky = sky; remember("sky", sky); await stage.setSky(sky); }),
+    row(toggle("rain", bits.rain.visible, (on) => { bits.rain.visible = on; world.rainy = on; if (on && game.sky === "day") stage.setSky((game.sky = "cloudy")); })),
+    slider("wind", options.wind, { high: 3, start: 1, input: (wind) => { options.wind = wind; } }), slider("gravity", options.gravity, { high: 20, start: 9.81, show: (n) => (n < 0.3 ? "none" : n < 2.4 ? `${n.toFixed(1)} moon` : n.toFixed(1)), input: (gravity) => { options.gravity = gravity; world.gravity = gravity; } }),
+    slider("speed of time", game.time, { low: 0.05, high: 2, start: 1, show: (n) => `${n.toFixed(2)}×`, input: (time) => { game.time = time; } }),
+    slider("people", crowd.want, { high: 30, step: 1, start: stage.level.people, show: (n) => n, input: (n) => { options.people = n; }, done: () => { remember("people-count", options.people); crowd.setCount(options.people); } }),
+    slider("vacuum size", player.vacuum.power, { low: 1, high: 5, start: 1, step: 10, show: (n) => `${n.toFixed(1)}×`, input: (power) => { player.vacuum.power = power; remember("vacuum-size", power); } }), note("Above 2 it can pull up what you’ve built, too."),
+    heading("settings"), choices("picture", [...Object.keys(QUALITY).map((name) => [name, name])], stage.quality, (quality) => { options.quality = quality; remember("quality", quality); stage.setQuality(quality); land.setGrass(stage.level.grass); layOut(); }),
+    slider("look speed", options.look, { low: 0.2, high: 3, start: 1, show: (n) => `${n.toFixed(1)}×`, input: (speed) => { options.look = inputs.speed = speed; remember("look-speed", speed); } }),
+    row(toggle("sound", !noise.isMuted(), (on) => { noise.mute(!on); showSound(); }), button("take me to the middle", () => { shut(); if (player.riding) player.riding.exit(); player.leaveSeat(); player.teleport(new V(0, groundAt(0, 8) + 0.1, 8)); player.speed.set(0, 0, 0); })),
+  ],
+  build: () => [
+    choices("shape", Object.entries(PARTS), builder.shape, (shape) => { builder.shape = shape; builder.reshape(); }),
+    ...["width", "height", "length"].map((label, i) => slider(label, builder.size[i], { low: 0.25, high: 10, start: 1, step: 4, show: (n) => `${n} m`, input: (n) => { builder.size[i] = n; builder.reshape(); } })),
+    choices("made of", Object.entries(STUFFS).map(([name, { label }]) => [name, label]), builder.stuff, (stuff) => { builder.stuff = stuff; }),
+    swatches("colour", builder.colour, { colours: ["#ffffff", "#1c1c1e", "#c23b22", "#e8a90c", "#35b06a", "#19a7a0", "#2f6fd0", "#7b3fd0", "#e0457b", "#8a5a2c"], input: (colour) => { builder.colour = colour; } }),
+    row(toggle("stays put", !builder.loose, (on) => { builder.loose = !on; }), toggle("line it up", builder.snap, (on) => { builder.snap = on; })),
+    slider("tilt", Math.round((builder.tip * 180) / Math.PI), { low: -90, high: 90, start: 0, step: 1, show: (n) => `${n}°`, input: (n) => { builder.tip = (n * Math.PI) / 180; } }),
+    row(button("[ start building ]", () => { player.setTool("build"); shut(); }, { main: true })),
+    heading("my build"), note("It’s saved on this device by itself."),
+    row(button("save as file", () => download(new Blob([JSON.stringify(world.save())], { type: "application/json" }), "build.json")), button("remove everything I built", () => {
+      const before = world.save();
+      for (const thing of [...world.things]) if (thing.yours) world.remove(thing);
+      builder.save();
+      const line = make("p", { className: "panel__note" }, "All gone. ", button("[ bring it back ]", async () => { for (const part of before) await world.build({ ...part, yours: true }); builder.save(); line.remove(); }));
+      panel.querySelector(".panel__body").append(line);
+    })),
+  ],
+  photo: () => {
+    const { orbit } = player, face = player.person.mood, feel = (label, key) => slider(label, face[key], { start: 0, input: (n) => { face[key] = n; } });
+    return [
+      note("Drag to turn, scroll to zoom."), row(button("[ take it ]", () => takePhoto(), { main: true })),
+      slider("lens", orbit.fov ?? 32, { low: 12, high: 90, step: 1, start: 32, show: (n) => `${n}°`, input: (n) => { orbit.fov = n; } }), slider("height", orbit.toHigh, { low: 0, high: 1.6, start: 0.55, input: (n) => { orbit.toHigh = n; } }),
+      slider("freeze time", 1 - game.time, { high: 1, start: 0, input: (n) => { game.time = Math.max(0.0001, 1 - n); } }),
+      heading("face"), feel("smile", "smile"), feel("open mouth", "open"), feel("kiss", "kiss"), feel("sad", "sad"), feel("eyebrows up", "up"), feel("frown", "down"), feel("eyes closed", "blink"),
+      heading("pose"), make("div", { className: "chips" }, ...EMOTES.map(([name, label]) => button(label, () => player.emote(name)))),
+    ];
+  },
+  help: () => {
+    const keys = [["move", "WASD, arrows", "left stick"], ["look", "mouse", "right stick"], ["run", "shift", "press left stick"], ["jump, swim up", "space", "bottom button"], ["punch, grab, suck, build", "left click, enter", "right trigger"], ["drop, shoot out, remove", "right click", "left trigger"], ["use what’s near", "E", "left button"], ["change tool", "Q, or 1 2 3", "top button"], ["fly", "F", "left shoulder"], ["dance", "G", "right shoulder"], ["fall over", "X", "right button"], ["duck, go down", "Z", ""], ["turn a piece", "R", "press right stick"], ["slow motion", "T", "d-pad left"], ["camera", "V, scroll", "view"], ["character", "C", "d-pad up"], ["things", "tab", "d-pad down"], ["photo", "P", "d-pad right"], ["this list", "H, esc", "menu"]];
+    return [make("table", { className: "keys" }, make("thead", {}, make("tr", {}, ...["", "keys", "controller"].map((text) => make("th", {}, text)))), make("tbody", {}, ...keys.map((line) => make("tr", {}, ...line.map((text) => make("td", {}, text)))))), note("On a phone, the left side of the picture walks and the right side looks around."), row(button("[ keep playing ]", () => shut(), { main: true }), button("my character", () => show("character")))];
+  },
+};
+
+const layOut = () => {
+  stage.resize();
+  const open = Boolean(game.open), wide = area.clientWidth > 760;
+  const { camera } = stage, w = area.clientWidth, h = area.clientHeight;
+  stage.shiftX = open && wide ? panel.offsetWidth / 2 : 0;
+  if (open) camera.setViewOffset(w, h, stage.shiftX, wide ? 0 : h * 0.27, w, h); else camera.clearViewOffset();
+};
+
+const show = (name, who) => {
+  if (game.open === name && !who) { shut(); return; }
+  if (game.open) shut(true);
+  if (name === "character" && (player.ragdoll || player.held || player.riding)) { say("Get up first."); return; }
+  game.open = name;
+  game.playing = false;
+  inputs.on = false;
+  inputs.clear();
+  document.exitPointerLock?.();
+  player.letGoSoft();
+  panel.hidden = false;
+  area.dataset.panel = name;
+  hud.inert = true;
+  if (name === "character") {
+    player.leaveSeat();
+    player.emoting = null;
+    player.vacuum.show(false);
+    if (!who) player.animator.play(player.look.idle);
+    editor.open(who ?? player);
+  } else {
+    if (name === "photo") { game.wasTime = game.time; player.orbit = { yaw: 0.3, pitch: 0.05, zoom: 1, toHigh: 0.55, toFar: 4, aside: 0 }; }
+    panel.replaceChildren(make("div", { className: "panel__top" }, make("h2", {}, name), row(button("[ done ]", () => shut(), { main: true }))), make("div", { className: "panel__body" }, ...PANELS[name]().flat(9)));
+  }
+  layOut();
+  panel.querySelector("button")?.focus({ preventScroll: true });
+  noise.click();
+};
+
+const shut = (switching = false) => {
+  if (!game.open) return;
+  if (game.open === "character") { editor.shut(); player.vacuum.show(player.tool === "vacuum"); }
+  if (game.open === "photo") { player.orbit = null; game.time = game.wasTime ?? 1; for (const key of Object.keys(player.person.mood)) player.person.mood[key] = 0; }
+  game.open = "";
+  delete area.dataset.panel;
+  panel.hidden = true;
+  hud.inert = false;
+  layOut();
+  if (switching === true) return;
+  game.playing = true;
+  inputs.on = true;
+  canvas.focus({ preventScroll: true });
+};
+
+const takePhoto = () => {
+  stage.render(0);
+  canvas.toBlob((blob) => { if (blob) download(blob, "suck.png"); }, "image/png");
+  noise.shutter();
+  area.classList.remove("is-flashing");
+  void area.offsetWidth;
+  area.classList.add("is-flashing");
+};
+
+const showSound = () => { find("[data-sound]").textContent = noise.isMuted() ? "[ sound off ]" : "[ sound on ]"; };
+
+// ---- buttons, fingers and controllers
+const wireUp = () => {
+  addEventListener("pointerdown", noise.wake, { capture: true });
+  addEventListener("keydown", noise.wake, { capture: true });
+  for (const element of document.querySelectorAll("[data-panel]")) element.addEventListener("click", () => show(element.dataset.panel));
+  for (const element of document.querySelectorAll("[data-tool]")) element.addEventListener("click", () => { if (element.dataset.tool === "build" && player.tool === "build") show("build"); else { player.setTool(element.dataset.tool); noise.click(); } canvas.focus({ preventScroll: true }); });
+  const showTool = () => { for (const element of document.querySelectorAll("[data-tool]")) element.setAttribute("aria-pressed", String(element.dataset.tool === player.tool)); area.dataset.tool = player.tool; };
+  player.onTool = showTool;
+  player.onSay = say;
+  player.onEdit = (person) => show("character", person);
+  player.onRumble = (strength) => { for (const pad of navigator.getGamepads?.() ?? []) pad?.vibrationActuator?.playEffect?.("dual-rumble", { duration: 160, strongMagnitude: strength, weakMagnitude: strength * 0.6 })?.catch(() => {}); };
+  player.vacuum.onTank = (count) => { find("[data-tank]").textContent = count ? ` (${count})` : ""; };
+  showTool();
+
+  for (const element of document.querySelectorAll("[data-hold]")) {
+    const name = element.dataset.hold;
+    element.addEventListener("pointerdown", (event) => { event.preventDefault(); element.setPointerCapture(event.pointerId); inputs.press(name, "finger"); });
+    for (const ending of ["pointerup", "pointercancel", "lostpointercapture"]) element.addEventListener(ending, () => inputs.release(name, "finger"));
+    element.addEventListener("contextmenu", (event) => event.preventDefault());
+  }
+  const stick = find(".stick");
+  inputs.onStick = (spot) => {
+    stick.hidden = !spot;
+    if (!spot) return;
+    const box = area.getBoundingClientRect(), far = Math.min(1, 52 / (Math.hypot(spot.x - spot.fromX, spot.y - spot.fromY) || 1));
+    stick.style.transform = `translate(${spot.fromX - box.left}px, ${spot.fromY - box.top}px)`;
+    stick.firstElementChild.style.transform = `translate(${(spot.x - spot.fromX) * far}px, ${(spot.y - spot.fromY) * far}px)`;
+  };
+  if (touch) area.dataset.touch = "";
+  canvas.addEventListener("pointerdown", (event) => { if (event.pointerType !== "mouse") area.dataset.touch = ""; else delete area.dataset.touch; });
+
+  // In the editor a click without dragging picks the part under it.
+  let pressed = null;
+  canvas.addEventListener("pointerdown", (event) => { pressed = { x: event.clientX, y: event.clientY, time: performance.now() }; });
+  canvas.addEventListener("pointerup", (event) => {
+    if (game.open !== "character" || !pressed || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 6 || performance.now() - pressed.time > 400) return;
+    const box = canvas.getBoundingClientRect();
+    editor.tap(event.clientX - box.left, event.clientY - box.top);
+  });
+  canvas.addEventListener("wheel", (event) => { if (game.playing && player.tool === "build" && event.shiftKey) builder.nextStuff(); }, { passive: true });
+
+  for (const element of document.querySelectorAll("[data-go]")) element.addEventListener("click", () => {
+    noise.wake();
+    intro.hidden = true;
+    find(".mark").hidden = true;
+    hud.hidden = false;
+    game.begun = true;
+    if (element.dataset.go === "character") show("character");
+    else { game.playing = inputs.on = true; canvas.focus({ preventScroll: true }); say(touch ? "left side to walk, right side to look" : "click the picture to look around with the mouse", 6); }
+  });
+  find("[data-full]").addEventListener("click", () => { if (document.fullscreenElement) document.exitFullscreen(); else document.querySelector(".frame").requestFullscreen?.().catch(() => {}); });
+  find("[data-sound]").addEventListener("click", () => { noise.mute(!noise.isMuted()); showSound(); });
+
+  const closing = () => { if (game.open) shut(); else if (game.begun) find('.bar a[href="./"]').focus({ focusVisible: true }); };
+  addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && game.open) { event.preventDefault(); shut(); }
+    if (event.target.matches?.("input")) return;
+    if (game.open === "character" && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") { event.preventDefault(); if (event.shiftKey) editor.step(editor.ahead, editor.past); else editor.step(editor.past, editor.ahead); }
+  });
+  const nothing = () => {};
+  setControls({ back: closing, aim: { isOn: () => game.playing, move: nothing, press: nothing, push: nothing, release: nothing, resize: nothing, leave: nothing, usedPad: nothing } });
+  new ResizeObserver(layOut).observe(area);
+  addEventListener("pagehide", () => { editor.keepMine(); });
+};
+
+const shortcuts = () => {
+  const { hit } = { hit: (name) => inputs.hit(name) };
+  if (hit("character")) show("character");
+  else if (hit("things")) show(player.tool === "build" ? "build" : "things");
+  else if (hit("photo")) show("photo");
+  else if (hit("menu") || hit("help")) show("help");
+  if (hit("hands")) player.setTool("hands");
+  if (hit("vacuum")) player.setTool("vacuum");
+  if (hit("build")) player.setTool("build");
+  if (hit("tool")) player.setTool({ hands: "vacuum", vacuum: "build", build: "hands" }[player.tool]);
+  if (hit("slow")) { game.slow = !game.slow; say(game.slow ? "slow motion" : "normal speed", 1.2); }
+  if (hit("quiet")) { noise.mute(!noise.isMuted()); showSound(); }
+  if (hit("use") && player.tool !== "build") player.use();
+  if (hit("turn") && player.tool !== "build" && !player.carrying) player.use(true);
+};
+
+// What E would do right now, and what people are saying.
+let nextHint = 0;
+const showHints = (now) => {
+  if (now > toldUntil && now > nextHint) {
+    nextHint = now + 120;
+    let text = "";
+    if (game.playing && !player.ragdoll) {
+      const key = inputs.usesPad ? "left button" : inputs.usesTouch ? "use" : "E", other = inputs.usesPad ? "right stick" : "R";
+      if (player.held === "cannon") text = "jump to fire";
+      else if (player.riding) text = `${key} to get out`;
+      else if (player.seat) text = `${key} to stand up`;
+      else if (player.carrying) text = inputs.usesTouch ? "tap act to throw it" : `click to throw it, ${key} to drop it`;
+      else if (player.tool === "build") text = `${PARTS[builder.shape]}, ${STUFFS[builder.stuff].label}. click to place, right click to remove, E for the next shape, R to turn, tab for more`;
+      else { const near = player.findNear(); if (near) text = `${key} to ${near.text}${near.more ? `, ${other} to ${near.more}` : ""}`; }
+    }
+    hint.textContent = text;
+    hint.hidden = !text;
+  }
+  const spot = new V(), w = area.clientWidth, h = area.clientHeight, seen = new Set();
+  for (const one of crowd?.list ?? []) {
+    if (!one.words || one.held) continue;
+    one.headAt(spot);
+    spot.y += 0.32 * one.person.scale.x;
+    const far = spot.distanceTo(stage.camera.position);
+    spot.project(stage.camera);
+    if (spot.z > 1 || far > 26) continue;
+    one.label ??= make("p", { className: "label" });
+    if (one.label.textContent !== one.words.text) one.label.textContent = one.words.text;
+    if (!one.label.parentElement) labels.append(one.label);
+    one.label.style.transform = `translate(-50%, -100%) translate(${((spot.x + 1) / 2) * w}px, ${((1 - spot.y) / 2) * h}px)`;
+    seen.add(one.label);
+  }
+  for (const label of [...labels.children]) if (!seen.has(label)) label.remove();
+};
+
+// ---- every frame
+let last = 0, slowFor = 0, frames = 0, spent = 0, nextBird = 4000;
+const keepSmooth = (real) => {
+  if (document.hidden || real > 0.2) return;
+  frames += 1;
+  spent += real;
+  if (spent < 1.5) return;
+  const each = (spent / frames) * 1000;
+  frames = spent = 0;
+  if (each > 24 && stage.scale > 0.55) { stage.scale = Math.max(0.55, stage.scale - 0.12); layOut(); slowFor = 0; }
+  else if (each > 30 && !options.quality) { slowFor += 1; const names = Object.keys(QUALITY), i = names.indexOf(stage.quality); if (slowFor > 1 && i > 0) { stage.setQuality(names[i - 1]); land.setGrass(stage.level.grass); if (crowd.want > stage.level.people && options.people === null) crowd.setCount(stage.level.people); layOut(); slowFor = 0; } }
+  else if (each < 14 && stage.scale < 1) { stage.scale = Math.min(1, stage.scale + 0.06); layOut(); }
+};
+
+const frame = (now) => {
+  requestAnimationFrame(frame);
+  if (document.hidden) { last = now; return; }
+  const real = Math.min(0.1, Math.max(0.001, (now - last) / 1000)), delta = Math.min(0.045, real) * game.time * (game.slow ? 0.2 : 1);
+  last = now;
+  if (game.begun) keepSmooth(real);
+  inputs.read(real);
+  if (game.playing) shortcuts();
+  for (const person of world.people) { person.person.wind = options.wind * (bits.rain.visible ? 1.6 : 1); person.person.floorAt ??= groundAt; }
+  player.update(delta, real);
+  crowd?.update(delta);
+  builder?.update(inputs);
+  world.step(delta);
+  bits.update(delta, stage.camera, canvas.height);
+  land.shared.wind.value = options.wind;
+  land.update(delta, player.at);
+  stage.aimSun(player.orbit?.who ? player.orbit.who.at : player.at);
+  const height = stage.camera.position.y, shore = Math.max(0, 1 - Math.max(0, height) / 30);
+  noise.keep("sea", 0.05 + 0.1 * shore * Math.min(1, Math.hypot(player.at.x, player.at.z) / 110), 420 + Math.sin(now / 2400) * 160);
+  noise.keep("wind", 0.012 * options.wind + Math.min(0.12, player.speed.length() * 0.0045), 320 + Math.sin(now / 3100) * 90 + player.speed.length() * 14);
+  noise.keep("rain", bits.rain.visible ? 0.07 : 0);
+  if (world.radio) noise.musicFrom(world.radio.stored ? 3 : world.radio.mesh.position.distanceTo(stage.camera.position));
+  if (now > nextBird) { nextBird = now + 2500 + Math.random() * 9000; if (game.sky === "night") noise.cricket(); else if (!bits.rain.visible) noise.bird(); }
+  stage.render(real);
+  showHints(now);
+  inputs.end();
+};
+
+if (new URLSearchParams(location.search).has("test")) window.suck = { game, get stage() { return stage; }, get world() { return world; }, get player() { return player; }, get crowd() { return crowd; }, get editor() { return editor; }, get builder() { return builder; }, get inputs() { return inputs; }, get buggy() { return buggy; }, get land() { return land; }, kit: () => kit, show, shut, THREE, noise, groundAt, freshLook, options };
+
+const trouble = (problem) => {
+  console.error(problem);
+  const canDraw = Boolean(document.createElement("canvas").getContext("webgl2"));
+  tell(!canDraw || !window.DecompressionStream ? "This browser can’t run this one. Try a newer one." : "Something didn’t load. Check your internet, then try again.");
+  if (canDraw) status.append(" ", button("[ try again ]", () => location.reload()));
+};
+start().catch(trouble);

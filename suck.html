@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f4f4ef" media="(prefers-color-scheme: light)">
+    <title>suck / erokon</title>
+    <meta name="description" content="Make a person down to the eyelids, then let them loose on an island with a vacuum. Made by Kon.">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="stylesheet" href="assets/site.css">
+    <link rel="stylesheet" href="assets/suck/suck.css">
+    <link rel="modulepreload" href="assets/suck/lib/three.js">
+    <link rel="modulepreload" href="assets/suck/lib/rapier.js">
+    <script src="assets/suck/suck.js" type="module"></script>
+  </head>
+  <body>
+    <main class="frame frame--full">
+      <header class="bar">
+        <span>[ ~/erokon/suck ]</span>
+        <a href="./">[ ← home ]</a>
+      </header>
+
+      <div class="stage stage--world" data-open="top-left">
+        <canvas tabindex="0" aria-label="The island. Walk with the arrow keys or WASD. H shows every key."></canvas>
+        <div class="labels" aria-hidden="true"></div>
+        <div class="stick" aria-hidden="true" hidden><span></span></div>
+
+        <div class="hud" hidden>
+          <div class="hud__cross" aria-hidden="true"></div>
+          <div class="hud__menu" role="group" aria-label="Menus">
+            <button class="button" type="button" data-panel="character">character</button>
+            <button class="button" type="button" data-panel="things">things</button>
+            <button class="button" type="button" data-panel="moves">moves</button>
+            <button class="button" type="button" data-panel="world">world</button>
+            <button class="button" type="button" data-panel="photo">photo</button>
+            <button class="button" type="button" data-panel="help">keys</button>
+          </div>
+          <p class="hud__hint" role="status" hidden></p>
+          <div class="hud__tools" role="group" aria-label="Tools">
+            <button class="button" type="button" data-tool="hands" aria-pressed="true">1 hands</button>
+            <button class="button" type="button" data-tool="vacuum" aria-pressed="false">2 vacuum<span data-tank></span></button>
+            <button class="button" type="button" data-tool="build" aria-pressed="false">3 build</button>
+          </div>
+          <div class="fingers">
+            <button class="button" type="button" data-hold="use">use</button>
+            <button class="button" type="button" data-hold="fly">fly</button>
+            <button class="button" type="button" data-hold="flop">flop</button>
+            <button class="button" type="button" data-hold="second">2nd</button>
+            <button class="button" type="button" data-hold="act">act</button>
+            <button class="button" type="button" data-hold="jump">jump</button>
+          </div>
+        </div>
+
+        <aside class="panel" aria-label="Panel" hidden></aside>
+
+        <section class="sheet" data-intro>
+          <h1 class="sheet__title">suck</h1>
+          <div class="detail">
+            <p class="detail__over">game 5</p>
+            <p class="detail__body">Make a person, right down to the eyelids. Then let them loose on my island. There’s a buggy, a cannon, giant jelly and a vacuum that can suck up anything, people too.</p>
+            <p class="detail__aside">it’s a big one, about 34 MB the first time</p>
+            <div class="buttons">
+              <button class="button" type="button" data-go="character" disabled>[ make my character ]</button>
+              <button class="button button--main" type="button" data-go="play" disabled>[ jump in → ]</button>
+            </div>
+            <p class="message" role="status" data-message>Loading…</p>
+          </div>
+        </section>
+
+        <div class="mark" aria-hidden="true"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></div>
+      </div>
+
+      <footer class="bar bar--end">
+        <span data-foot>made by kon</span>
+        <span><button type="button" data-sound>[ sound on ]</button> <button type="button" data-full>[ full screen ]</button></span>
+      </footer>
+    </main>
+  </body>
+</html>

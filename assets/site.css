@@ -203,13 +203,13 @@ button {
   flex: 1;
 }
 
-/* Four cells. Opening one slides the others shut. */
+/* Six cells. Opening one slides the others shut. */
 .cells {
   position: absolute;
   inset: 0;
   display: grid;
   overflow: hidden;
-  grid-template-columns: 50% 50%;
+  grid-template-columns: 33.333% 33.334% 33.333%;
   grid-template-rows: 50% 50%;
   transition:
     grid-template-columns var(--glide),
@@ -217,11 +217,15 @@ button {
 }
 
 .stage[data-open$="left"] .cells {
-  grid-template-columns: 100% 0%;
+  grid-template-columns: 100% 0% 0%;
+}
+
+.stage[data-open$="middle"] .cells {
+  grid-template-columns: 0% 100% 0%;
 }
 
 .stage[data-open$="right"] .cells {
-  grid-template-columns: 0% 100%;
+  grid-template-columns: 0% 0% 100%;
 }
 
 .stage[data-open^="top"] .cells {
@@ -241,7 +245,7 @@ button {
   color: var(--ink-soft);
 }
 
-.home .cell[data-slot$="left"] {
+.home .cell:is([data-slot$="left"], [data-slot$="middle"]) {
   border-right: 1px solid var(--line);
 }
 
@@ -265,6 +269,10 @@ button {
 
 .cell[data-slot$="right"] .cell__inner {
   align-items: flex-end;
+}
+
+.cell[data-slot$="middle"] .cell__inner {
+  align-items: center;
 }
 
 .cell[data-slot^="bottom"] .cell__inner {
@@ -587,7 +595,7 @@ button.mark:active::after {
   top: var(--corner);
 }
 
-.stage[data-open$="left"] .mark {
+.stage:is([data-open$="left"], [data-open$="middle"]) .mark {
   left: calc(100% - var(--corner));
 }
 
@@ -595,7 +603,7 @@ button.mark:active::after {
   left: var(--corner);
 }
 
-.stage[data-open="top-left"] .mark {
+.stage:is([data-open="top-left"], [data-open="top-middle"]) .mark {
   transform: translate(-100%, -100%);
 }
 
@@ -603,7 +611,7 @@ button.mark:active::after {
   transform: translate(0, -100%);
 }
 
-.stage[data-open="bottom-left"] .mark {
+.stage:is([data-open="bottom-left"], [data-open="bottom-middle"]) .mark {
   transform: translate(-100%, 0);
 }
 
@@ -829,6 +837,21 @@ button.mark:active::after {
 
   .greeting {
     width: calc(100% - 3rem);
+  }
+}
+
+/* Three across is tight on the smallest phones. */
+@media (max-width: 400px) {
+  .home .cell__inner {
+    padding-inline: 0.5rem;
+  }
+
+  .home .cell:not(.is-open) .cell__title a::before {
+    content: "[";
+  }
+
+  .home .cell:not(.is-open) .cell__title a::after {
+    content: "]";
   }
 }
 

@@ -1,0 +1,528 @@
+/* The picture fills the frame, and everything else sits on top of it. */
+.stage--world {
+  overflow: hidden;
+  background: #8fa9bd;
+}
+
+.stage--world canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+
+.stage--world .sheet {
+  z-index: 3;
+  background: var(--paper);
+}
+
+.stage--world .mark {
+  z-index: 4;
+}
+
+.stage--world .button:disabled {
+  opacity: 0.45;
+}
+
+.hud {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hud .button {
+  min-height: 2.4rem;
+  pointer-events: auto;
+}
+
+.hud__menu,
+.hud__tools {
+  position: absolute;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.hud__menu {
+  top: 0.75rem;
+  right: 0.75rem;
+  justify-content: flex-end;
+}
+
+.hud__tools {
+  bottom: 0.75rem;
+  left: 50%;
+  flex-wrap: nowrap;
+  transform: translateX(-50%);
+}
+
+:is(.hud__menu, .hud__tools) .button + .button {
+  margin-left: -1px;
+}
+
+.hud__hint {
+  position: absolute;
+  bottom: 4rem;
+  left: 50%;
+  width: max-content;
+  max-width: min(90%, 44rem);
+  margin: 0;
+  padding: 0.3rem 0.6rem;
+  background: var(--ink);
+  color: var(--paper);
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.hud__cross {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+  mix-blend-mode: difference;
+  transform: translate(-50%, -50%);
+}
+
+.labels {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: 16rem;
+  margin: 0;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+[aria-pressed="true"].button {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* ---- panels */
+.panel {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  width: min(27rem, 46%);
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.panel__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
+}
+
+.panel h2::before {
+  content: "# ";
+}
+
+.panel .button {
+  min-height: 2.2rem;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.68rem;
+}
+
+.panel__body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 1rem;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.panel__body > * {
+  flex: 0 0 auto;
+}
+
+.panel__heading {
+  padding-top: 0.6rem;
+  margin: 0.4rem 0 0;
+  border-top: 1px dashed var(--line);
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.panel__note {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.panel > .panel__note:not(:empty) {
+  padding: 0.6rem 1rem;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.panel__foot {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.tabs {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  padding: 0 0 0 1px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs .button {
+  flex: 1 0 auto;
+  margin: 0 0 -1px -1px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.chips .button {
+  text-transform: none;
+}
+
+.field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.field__label {
+  color: var(--ink-soft);
+}
+
+/* A slider with its name, its number and a way back. */
+.dial {
+  display: grid;
+  align-items: center;
+  cursor: pointer;
+  grid-template-columns: 1fr auto 1.6rem;
+}
+
+.dial output {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.dial__reset {
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  font: inherit;
+}
+
+.dial__reset:is(:hover, :focus-visible) {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.panel input[type="range"] {
+  width: 100%;
+  height: 1.7rem;
+  margin: 0;
+  appearance: none;
+  background: linear-gradient(var(--ink-soft), var(--ink-soft)) center / 100% 1px no-repeat;
+  cursor: pointer;
+  grid-column: 1 / -1;
+  touch-action: pan-y;
+}
+
+.panel input[type="range"]::-webkit-slider-thumb {
+  width: 0.7rem;
+  height: 1.3rem;
+  appearance: none;
+  border: 2px solid var(--ink);
+  background: var(--ink);
+}
+
+.panel input[type="range"]::-moz-range-thumb {
+  width: 0.7rem;
+  height: 1.3rem;
+  box-sizing: border-box;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--ink);
+}
+
+.panel input[type="range"]:hover::-webkit-slider-thumb {
+  background: var(--paper);
+}
+
+.panel input[type="range"]:hover::-moz-range-thumb {
+  background: var(--paper);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.swatch,
+.swatches input {
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--dot, transparent);
+  cursor: pointer;
+}
+
+.swatches input {
+  width: 3.4rem;
+  appearance: none;
+}
+
+.swatches input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.swatches input::-webkit-color-swatch {
+  border: 0;
+}
+
+.card {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+}
+
+.joined {
+  display: flex;
+}
+
+.joined .button {
+  min-height: 2.75rem;
+  border-left: 0;
+}
+
+.people {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(5.6rem, 1fr));
+}
+
+.saved {
+  position: relative;
+}
+
+.saved__face {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.7rem;
+}
+
+.saved__face img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.saved__face span {
+  display: block;
+  padding: 0.2rem 0.3rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saved__face:is(:hover, :focus-visible) {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.saved .dial__reset {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  background: var(--paper);
+}
+
+.saved .dial__reset:is(:hover, :focus-visible) {
+  background: var(--ink);
+}
+
+.keys {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.keys :is(td, th) {
+  padding: 0.28rem 0.5rem 0.28rem 0;
+  border-bottom: 1px solid var(--line-soft);
+  text-align: left;
+  vertical-align: top;
+}
+
+.keys th,
+.keys td:not(:first-child) {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+/* ---- fingers */
+.stick {
+  position: absolute;
+  z-index: 1;
+  top: -52px;
+  left: -52px;
+  width: 104px;
+  height: 104px;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.stick span {
+  position: absolute;
+  top: 28px;
+  left: 28px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.fingers {
+  display: none;
+}
+
+[data-touch] .fingers {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 4.5rem;
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(3, 4rem);
+}
+
+.fingers .button {
+  height: 4rem;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.is-flashing::after {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  background: #fff;
+  content: "";
+  pointer-events: none;
+  animation: flash 420ms ease-out both;
+}
+
+@keyframes flash {
+  to {
+    opacity: 0;
+  }
+}
+
+.frame:fullscreen {
+  width: 100%;
+  height: 100%;
+}
+
+@media (max-width: 760px) {
+  .panel {
+    top: auto;
+    left: 0;
+    width: 100%;
+    height: 54%;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .panel__top {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .tabs {
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+
+  .hud .button {
+    padding-inline: 0.5rem;
+    font-size: 0.62rem;
+  }
+
+  .hud__menu {
+    left: 0.75rem;
+  }
+
+  [data-touch] .fingers {
+    grid-template-columns: repeat(3, 3.4rem);
+  }
+
+  .fingers .button {
+    height: 3.4rem;
+  }
+}
+
+.stage--world.is-over::before {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  border: 4px solid var(--ink);
+  content: "";
+  pointer-events: none;
+}
