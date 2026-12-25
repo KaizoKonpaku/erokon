@@ -18,6 +18,26 @@ const LIMBS = [
   ]),
 ];
 
+export const limbsOf = (person) => person.floppy ?? LIMBS;
+// Moves the bones to where the limbs ended up. turnOf gives the turn of a limb, by the number of its bone.
+export const wearLimbs = (person, hips, turnOf, worlds) => {
+  const { parents, bones } = person.kit.moves, back = new Q(), rest = person.joints[bones.indexOf("pelvis")];
+  person.quaternion.identity();
+  person.position.set(hips.x - rest.x * person.scale.x, hips.y - rest.y * person.scale.x, hips.z - rest.z * person.scale.x);
+  person.bones.forEach((bone, i) => {
+    const parent = parents[i] < 0 ? null : worlds[parents[i]], turn = turnOf(i);
+    if (turn) {
+      worlds[i].copy(turn);
+      bone.quaternion.copy(worlds[i]);
+      if (parent) bone.quaternion.premultiply(back.copy(parent).invert());
+    } else {
+      worlds[i].copy(bone.quaternion);
+      if (parent) worlds[i].premultiply(parent);
+    }
+  });
+  person.bone.pelvis.position.copy(rest);
+};
+
 class Ragdoll {
   constructor(actor, speed) {
     const { person, world } = actor, { physics } = world, size = person.scale.x, names = person.kit.moves.bones;
@@ -29,14 +49,17 @@ class Ragdoll {
     this.parts = [];
     const byBone = new Map(), spot = new V(), turn = new Q(), stretch = new V();
     const joint = (name) => person.joints[names.indexOf(name)];
-    for (const [name, parent, end, thick, heavy, bend] of LIMBS) {
+    for (const limb of limbsOf(person)) {
+      const [name, parent, end, thick, heavy, bend, off = [0, 0, 0]] = limb;
       const i = names.indexOf(name);
       person.bone[name].matrixWorld.decompose(spot, turn, stretch);
       const body = physics.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(spot.x, spot.y, spot.z).setRotation(turn).setLinvel(speed.x, speed.y, speed.z).setAngularDamping(3.2).setLinearDamping(0.12).setCcdEnabled(true));
-      const along = end ? joint(end).clone().sub(joint(name)).multiplyScalar(size) : new V(0, 0.1 * size, 0.01);
+      const along = end ? (Array.isArray(end) ? new V(...end) : joint(end).clone().sub(joint(name))).multiplyScalar(size) : new V(0, 0.1 * size, 0.01);
       const long = along.length(), r = thick * size;
-      const shape = end ? RAPIER.ColliderDesc.capsule(Math.max(0.01, long / 2 - r * 0.6), r).setRotation(new Q().setFromUnitVectors(UP, along.clone().normalize())) : RAPIER.ColliderDesc.ball(r);
-      const collider = physics.createCollider(shape.setTranslation(along.x / 2, along.y / 2, along.z / 2).setMass(heavy * size).setFriction(0.8).setRestitution(0.05), body);
+      // Solid things tumble on their own corners.
+      const lump = limb.hull && RAPIER.ColliderDesc.convexHull(limb.hull.map((n) => n * size));
+      const shape = lump ? lump : end ? RAPIER.ColliderDesc.capsule(Math.max(0.01, long / 2 - r * 0.6), r).setRotation(new Q().setFromUnitVectors(UP, along.clone().normalize())) : RAPIER.ColliderDesc.ball(r);
+      const collider = physics.createCollider((lump ? shape : shape.setTranslation(along.x / 2 + off[0] * size, along.y / 2 + off[1] * size, along.z / 2 + off[2] * size)).setMass(heavy * size).setFriction(0.8).setRestitution(0.05), body);
       const part = { i, body, collider, r, name };
       this.parts.push(part);
       byBone.set(name, { part, at: spot.clone(), turn: turn.clone() });
@@ -45,10 +68,10 @@ class Ragdoll {
         const from = byBone.get(parent), anchor = spot.clone().sub(from.at).applyQuaternion(from.turn.clone().invert());
         let data;
         if (bend) {
-          const axis = bend === "knee" ? new V(1, 0, 0) : along.clone().cross(new V(0, 0, 1)).normalize();
+          const axis = bend.axis ? new V(...bend.axis) : bend === "knee" ? new V(1, 0, 0) : along.clone().cross(new V(0, 0, 1)).normalize();
           data = RAPIER.JointData.revolute(anchor, { x: 0, y: 0, z: 0 }, axis);
           data.limitsEnabled = true;
-          data.limits = [-0.05, 2.3];
+          data.limits = bend.limits ?? [-0.05, 2.3];
         } else data = RAPIER.JointData.spherical(anchor, { x: 0, y: 0, z: 0 });
         physics.createImpulseJoint(data, from.part.body, body, true).setContactsEnabled(false);
       }
@@ -56,25 +79,9 @@ class Ragdoll {
     this.bodyOf = new Map(this.parts.map((part) => [part.i, part.body]));
   }
 
-  // Moves the bones to where the limbs ended up.
-  wear() {
-    const { person } = this.actor, { parents } = person.kit.moves, back = new Q();
-    const hips = this.parts[0].body.translation(), rest = person.joints[this.parts[0].i];
-    person.quaternion.identity();
-    person.position.set(hips.x - rest.x * person.scale.x, hips.y - rest.y * person.scale.x, hips.z - rest.z * person.scale.x);
-    person.bones.forEach((bone, i) => {
-      const parent = parents[i] < 0 ? null : this.worlds[parents[i]], body = this.bodyOf.get(i);
-      if (body) {
-        this.worlds[i].copy(body.rotation());
-        bone.quaternion.copy(this.worlds[i]);
-        if (parent) bone.quaternion.premultiply(back.copy(parent).invert());
-      } else {
-        this.worlds[i].copy(bone.quaternion);
-        if (parent) this.worlds[i].premultiply(parent);
-      }
-    });
-    person.bone.pelvis.position.copy(rest);
-  }
+  part(name) { return this.parts.find((part) => part.name === name) ?? this.parts[0]; }
+
+  wear() { wearLimbs(this.actor.person, this.parts[0].body.translation(), (i) => this.bodyOf.get(i)?.rotation(), this.worlds); }
 
   remove() {
     const { world } = this.actor;
@@ -84,7 +91,7 @@ class Ragdoll {
 
 export class Actor {
   constructor(world, kit) {
-    Object.assign(this, { world, person: new Person(kit), animator: new Animator(kit.moves), at: new V(), speed: new V(), yaw: 0, lean: 0, tall: 1.75, r: 0.26, ground: true, airTime: 0, ragdoll: null, getting: 0, stride: 0, held: null });
+    Object.assign(this, { world, person: kit.Form ? new kit.Form(kit) : new Person(kit), animator: new Animator(kit.moves), at: new V(), speed: new V(), yaw: 0, lean: 0, tall: 1.75, r: 0.26, ground: true, airTime: 0, ragdoll: null, getting: 0, stride: 0, held: null });
     this.animator.play("idle");
     const { physics } = world;
     this.body = physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
@@ -104,18 +111,22 @@ export class Actor {
 
   async dress(look) {
     const done = await this.person.dress(look);
-    if (done) { this.fitCapsule(); if (!this.person.parent && !this.gone && !this.held) this.world.scene.add(this.person); }
+    if (!done) return done;
+    this.fitCapsule();
+    const { world, person } = this, wanted = () => !person.parent && !this.gone && !this.held;
+    if (wanted()) { await world.stage?.warm(person); if (wanted()) world.scene.add(person); }
     return done;
   }
 
   fitCapsule() {
     const { world, person } = this;
-    if (Math.abs(this.tall - person.tall) < 0.02 && this.collider) return;
+    const r = person.round ? Math.min(person.tall * 0.46, person.round * person.scale.x) : Math.min(person.tall * 0.3, 0.25 * person.scale.x);
+    if (Math.abs(this.tall - person.tall) < 0.02 && Math.abs(this.r - r) < 0.01 && this.collider) return;
     this.tall = person.tall;
-    this.r = Math.min(this.tall * 0.3, 0.25 * person.scale.x);
+    this.r = r;
     if (this.collider) { world.owners.delete(this.collider.handle); world.physics.removeCollider(this.collider, false); }
     this.collider = world.physics.createCollider(RAPIER.ColliderDesc.capsule(this.tall / 2 - this.r, this.r).setFriction(0.2).setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(200).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.DEFAULT), this.body);
-    world.owners.set(this.collider.handle, { person: this, mass: 75, fixed: true, stuff: "wood", mesh: person, body: this.body });
+    world.owners.set(this.collider.handle, { person: this, mass: person.mass ?? 75, fixed: true, stuff: "wood", mesh: person, body: this.body });
     this.teleport(this.at);
   }
 
@@ -124,13 +135,18 @@ export class Actor {
     this.body.setTranslation({ x: at.x, y: at.y + this.tall / 2, z: at.z }, true);
   }
 
+  // The heaviest part of someone who has fallen over.
+  get trunk() { const { ragdoll, person } = this; return ragdoll ? ragdoll.parts[person.core ? 0 : 1].body : null; }
   middle() {
-    return this.ragdoll ? new V().copy(this.ragdoll.parts[1].body.translation()) : this.at.clone().setY(this.at.y + this.tall * 0.6);
+    const { trunk, person: { core, scale } } = this;
+    if (trunk && core) return new V(...core).multiplyScalar(scale.x).applyQuaternion(trunk.rotation()).add(trunk.translation());
+    return trunk ? new V().copy(trunk.translation()) : this.at.clone().setY(this.at.y + this.tall * 0.6);
   }
 
   headAt(out = new V()) {
+    if (this.person.isAnimal) return this.person.bone.head.getWorldPosition(out);
     if (!this.ragdoll) return out.copy(this.at).setY(this.at.y + this.tall * 0.9);
-    return out.copy(this.ragdoll.parts[2].body.translation());
+    return out.copy(this.ragdoll.part("head").body.translation());
   }
 
   sea() { return seaAt(this.at.x, this.at.z, this.world.land.shared.time.value); }
@@ -140,7 +156,7 @@ export class Actor {
     const step = this.speed.clone().multiplyScalar(delta);
     const far = Math.hypot(this.at.x, this.at.z);
     if (far > 178) { step.x -= (this.at.x / far) * (far - 178) * delta * 4; step.z -= (this.at.z / far) * (far - 178) * delta * 4; }
-    this.mover.computeColliderMovement(this.collider, step, QueryFilterFlags.EXCLUDE_SENSORS, undefined, (other) => { const owner = this.world.owners.get(other.handle); return !owner || (owner.person ? !owner.limb && owner.person !== this && !this.ghost : owner !== this.carrying && !owner.swallowing); });
+    this.mover.computeColliderMovement(this.collider, step, QueryFilterFlags.EXCLUDE_SENSORS, this.groups, (other) => { const owner = this.world.owners.get(other.handle); return !owner || (owner.person ? !owner.limb && owner.person !== this && !this.ghost : owner !== this.carrying && !owner.swallowing); });
     const done = this.mover.computedMovement(), falling = this.speed.y;
     this.at.add(done);
     this.ground = this.mover.computedGrounded();
@@ -163,8 +179,11 @@ export class Actor {
     this.collider.setSensor(true);
     this.person.mood.open = 0.7;
     this.speed.set(0, 0, 0);
-    if (Math.random() < 0.7) noise.talk(this.look.voice, 1);
+    if (Math.random() < 0.7) this.say(1);
   }
+
+  // People talk, animals do whatever animals do.
+  say(words = 4, loud = 0.6) { if (this.look?.call) noise.call(this.look.call, this.look.voice, loud); else noise.talk(this.look?.voice, words); }
 
   hit(thing) {
     if (this.ragdoll) return;

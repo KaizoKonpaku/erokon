@@ -74,36 +74,44 @@ const strap = () => {
 
 const solid = (geometry, material) => { const mesh = new THREE.Mesh(geometry, material); mesh.castShadow = mesh.receiveShadow = true; return mesh; };
 
-export class Fork extends THREE.Group {
-  constructor() {
-    super();
-    const [map, normalMap] = grain();
-    const wood = new THREE.MeshPhysicalMaterial({ map, normalMap, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5 });
-    const cut = new THREE.MeshStandardMaterial({ color: "#d9b07c", roughness: 0.8 });
-    const string = new THREE.MeshStandardMaterial({ color: "#cdbb94", roughness: 1 });
-    this.add(solid(branch([[0.03, -0.5, 0], [0, 0.1, 0.01], [-0.015, 0.7, 0], [0, 1.2, 0]], (t) => 0.125 - t * 0.012 + 0.03 * Math.exp(-((t - 1) ** 2) * 30), 1), wood));
-    this.tips = [];
-    for (const s of [-1, 1]) {
+// Everything that never moves is made once, however many slingshots there are.
+const carve = () => {
+  const [map, normalMap] = grain(), all = [];
+  const wood = new THREE.MeshPhysicalMaterial({ map, normalMap, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5 });
+  const cut = new THREE.MeshStandardMaterial({ color: "#d9b07c", roughness: 0.8 });
+  const string = new THREE.MeshStandardMaterial({ color: "#cdbb94", roughness: 1 });
+  all.push(solid(branch([[0.03, -0.5, 0], [0, 0.1, 0.01], [-0.015, 0.7, 0], [0, 1.2, 0]], (t) => 0.125 - t * 0.012 + 0.03 * Math.exp(-((t - 1) ** 2) * 30), 1), wood));
+  for (const s of [-1, 1]) {
       const end = [s * 0.54, 2.28, 0.02];
-      this.add(solid(branch([[0, 1.02, 0], [s * 0.1, 1.28, 0], [s * 0.36, 1.58, 0.015], [s * 0.49, 1.95, 0.02], end], (t) => 0.115 - t * 0.045, 4 + s * 2), wood));
+      all.push(solid(branch([[0, 1.02, 0], [s * 0.1, 1.28, 0], [s * 0.36, 1.58, 0.015], [s * 0.49, 1.95, 0.02], end], (t) => 0.115 - t * 0.045, 4 + s * 2), wood));
       const cap = solid(new THREE.SphereGeometry(0.071, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.35, 1), cut);
       cap.position.set(...end);
       cap.rotation.z = -s * 0.13;
-      this.add(cap);
-      for (let i = 0; i < 9; i += 1) { const ring = solid(new THREE.TorusGeometry(0.079 - i * 0.0004, 0.0085, 8, 30).rotateX(Math.PI / 2 + (hash(i + s) - 0.5) * 0.12), string); ring.position.set(s * (0.522 - i * 0.0014), 2.13 - i * 0.0155, 0.02); ring.rotation.z = -s * 0.1; this.add(ring); }
-      this.tips.push(new V(s * 0.525, 2.14, 0.02));
+      all.push(cap);
+      for (let i = 0; i < 9; i += 1) { const ring = solid(new THREE.TorusGeometry(0.079 - i * 0.0004, 0.0085, 8, 30).rotateX(Math.PI / 2 + (hash(i + s) - 0.5) * 0.12), string); ring.position.set(s * (0.522 - i * 0.0014), 2.13 - i * 0.0155, 0.02); ring.rotation.z = -s * 0.1; all.push(ring); }
     }
-    for (let i = 0; i < 16; i += 1) { const ring = solid(new THREE.TorusGeometry(0.139 - Math.abs(i - 8) * 0.0005, 0.011, 8, 36).rotateX(Math.PI / 2 + (hash(i) - 0.5) * 0.1), string); ring.position.set(-0.012, 0.5 + i * 0.0205, 0); this.add(ring); }
+    for (let i = 0; i < 16; i += 1) { const ring = solid(new THREE.TorusGeometry(0.139 - Math.abs(i - 8) * 0.0005, 0.011, 8, 36).rotateX(Math.PI / 2 + (hash(i) - 0.5) * 0.1), string); ring.position.set(-0.012, 0.5 + i * 0.0205, 0); all.push(ring); }
+  const rubber = new THREE.MeshPhysicalMaterial({ color: "#a8552c", roughness: 0.45, sheen: 0.4, side: THREE.DoubleSide }), hide = new THREE.MeshPhysicalMaterial({ color: "#5a3420", roughness: 0.75, sheen: 0.5, sheenColor: new THREE.Color("#a0704a"), side: THREE.DoubleSide, normalMap, normalScale: new THREE.Vector2(0.25, 0.25) });
+  return { all, rubber, hide, leather: strap() };
+};
+let carved = null;
+
+export class Fork extends THREE.Group {
+  constructor() {
+    super();
+    const { all, rubber, hide, leather } = (carved ??= carve());
+    this.add(...all.map((piece) => piece.clone()));
+    this.tips = [-1, 1].map((s) => new V(s * 0.525, 2.14, 0.02));
 
     this.middle = new V(0, 2.12, 0.02);
     this.home = new V(0, 1.6, 0.26);
     this.pouchAt = this.home.clone();
     this.speed = new V();
     this.held = false;
-    const rubber = new THREE.MeshPhysicalMaterial({ color: "#a8552c", roughness: 0.45, sheen: 0.4, side: THREE.DoubleSide });
+    // It leans with the pull, and shakes when it lets go.
+    this.twang = this.lean = this.leaning = this.clock = 0;
     this.bands = [0, 1].map(() => { const geometry = new THREE.BufferGeometry(); geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(25 * 9 * 3), 3)); const index = []; for (let i = 0; i < 24; i += 1) for (let j = 0; j < 8; j += 1) { const a = i * 9 + j; index.push(a, a + 1, a + 9, a + 1, a + 10, a + 9); } geometry.setIndex(index); const band = solid(geometry, rubber); band.frustumCulled = false; this.add(band); return band; });
-    const leather = strap();
-    this.pouch = solid(leather, new THREE.MeshPhysicalMaterial({ color: "#5a3420", roughness: 0.75, sheen: 0.5, sheenColor: new THREE.Color("#a0704a"), side: THREE.DoubleSide, normalMap, normalScale: new THREE.Vector2(0.25, 0.25) }));
+    this.pouch = solid(leather, hide);
     this.add(this.pouch);
     this.stretch();
   }
@@ -126,10 +134,22 @@ export class Fork extends THREE.Group {
     this.held = false;
     this.goal = null;
     this.speed.copy(way).multiplyScalar(6 + pull * 30);
+    this.twang = 0.3 + pull * 0.7;
+    this.leaning -= 0.3 + pull * 1.3;
     return { pull, way };
   }
 
+  nudge(x, y, z) { if (!this.goal) this.speed.add(new V(x, y, z)); }
+
   update(delta) {
+    this.clock += delta;
+    this.twang *= Math.exp(-delta * 4.2);
+    for (let left = Math.min(delta, 0.05); left > 0; left -= 1 / 240) {
+      const step = Math.min(left, 1 / 240);
+      this.leaning += (((this.held ? this.pull * 0.035 : 0) - this.lean) * 560 - this.leaning * 9) * step;
+      this.lean += this.leaning * step;
+    }
+    this.rotation.x = this.lean;
     if (this.goal) this.pouchAt.lerp(this.goal, 1 - Math.exp(-delta * 22));
     else {
       for (let left = Math.min(delta, 0.05); left > 0; left -= 1 / 240) {
@@ -152,6 +172,9 @@ export class Fork extends THREE.Group {
       const along = to.clone().sub(from).normalize(), up = new V(0, 1, 0).addScaledVector(along, -along.y).normalize(), flat = along.clone().cross(up), places = band.geometry.attributes.position;
       for (let i = 0; i <= 24; i += 1) {
         const t = i / 24, spot = from.clone().lerp(to, t);
+        const buzz = Math.sin(Math.PI * t) * this.twang * 0.055;
+        spot.x += Math.sin(this.clock * 118 + n * 2) * buzz;
+        spot.z += Math.cos(this.clock * 97 + n) * buzz * 0.6;
         spot.y -= slack * 1.5 * t * (1 - t) * 2 + gap * 0.012 * Math.sin(Math.PI * t);
         for (let j = 0; j <= 8; j += 1) { const a = (j / 8) * Math.PI * 2, h = Math.cos(a) * 0.034 * thin, w = Math.sin(a) * 0.0085 * thin; places.setXYZ(i * 9 + j, spot.x + up.x * h + flat.x * w, spot.y + up.y * h + flat.y * w, spot.z + up.z * h + flat.z * w); }
       }

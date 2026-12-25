@@ -1,6 +1,8 @@
 /* The picture fills the frame, and everything else sits on top of it. */
 .stage--world {
   overflow: hidden;
+  /* Nothing in here may be scrolled away, not even by the keyboard. */
+  overflow: clip;
   background: #8fa9bd;
 }
 
@@ -515,6 +517,13 @@
 
   .fingers .button {
     height: 3.4rem;
+  }
+}
+
+/* With a panel open on a phone, the buttons over the picture are only in the way. */
+@media (max-width: 760px), (max-height: 480px) {
+  .stage--world[data-panel] .hud {
+    visibility: hidden;
   }
 }
 

@@ -9,7 +9,8 @@ import { buildLand, groundAt } from "./land.js";
 import * as THREE from "./lib/three.js";
 import { EMOTES, freshLook } from "./looks.js";
 import * as noise from "./noise.js";
-import { button, choices, download, heading, make, note, recall, remember, row, slider, swatches, toggle } from "./panel.js";
+import { Pace } from "./pace.js";
+import { button, choices, download, focusPanel, heading, make, note, recall, redraw, remember, row, slider, swatches, toggle } from "./panel.js";
 import { loadKit } from "./person.js";
 import { Player } from "./player.js";
 import { SHAPES } from "./soft.js";
@@ -29,12 +30,15 @@ let toldUntil = 0;
 const say = (text, seconds = 3) => { hint.textContent = text; hint.hidden = false; toldUntil = performance.now() + seconds * 1000; };
 
 // ---- getting everything ready
-let stage, land, world, kit, inputs, player, crowd, builder, editor, bits, buggy;
+let stage, pace, land, world, kit, inputs, player, crowd, builder, editor, bits, buggy;
 
 const start = async () => {
   tell("Loading the island…");
   stage = new Stage(canvas);
   stage.setQuality(options.quality || (touch ? "medium" : "high"));
+  // Whoever picked how it should look keeps it that way.
+  const levels = Object.keys(QUALITY), best = levels.indexOf(stage.quality);
+  pace = new Pace(stage, layOut, (by) => { const i = levels.indexOf(stage.quality) + by; if (i < 0 || i > best || options.quality) return false; stage.setQuality(levels[i]); land.setGrass(stage.level.grass); if (crowd.want > stage.level.people && options.people === null) crowd.setCount(stage.level.people); return true; });
   bits = new Bits(stage.scene);
   stage.onSky = (name, look) => {
     bits.light.value = { day: 1, sunset: 0.75, cloudy: 0.8, night: 0.16 }[name];
@@ -152,6 +156,8 @@ const layOut = () => {
   const open = Boolean(game.open), wide = area.clientWidth > 760;
   const { camera } = stage, w = area.clientWidth, h = area.clientHeight;
   stage.shiftX = open && wide ? panel.offsetWidth / 2 : 0;
+  // On a phone the panel takes the bottom half, so the person gets smaller to fit above it.
+  camera.zoom = game.open === "character" && !wide ? 0.54 : 1;
   if (open) camera.setViewOffset(w, h, stage.shiftX, wide ? 0 : h * 0.27, w, h); else camera.clearViewOffset();
 };
 
@@ -176,10 +182,10 @@ const show = (name, who) => {
     editor.open(who ?? player);
   } else {
     if (name === "photo") { game.wasTime = game.time; player.orbit = { yaw: 0.3, pitch: 0.05, zoom: 1, toHigh: 0.55, toFar: 4, aside: 0 }; }
-    panel.replaceChildren(make("div", { className: "panel__top" }, make("h2", {}, name), row(button("[ done ]", () => shut(), { main: true }))), make("div", { className: "panel__body" }, ...PANELS[name]().flat(9)));
+    redraw(panel, make("div", { className: "panel__top" }, make("h2", {}, name), row(button("[ done ]", () => shut(), { main: true }))), make("div", { className: "panel__body" }, ...PANELS[name]().flat(9)));
   }
   layOut();
-  panel.querySelector("button")?.focus({ preventScroll: true });
+  focusPanel(panel);
   noise.click();
 };
 
@@ -326,25 +332,13 @@ const showHints = (now) => {
 };
 
 // ---- every frame
-let last = 0, slowFor = 0, frames = 0, spent = 0, nextBird = 4000;
-const keepSmooth = (real) => {
-  if (document.hidden || real > 0.2) return;
-  frames += 1;
-  spent += real;
-  if (spent < 1.5) return;
-  const each = (spent / frames) * 1000;
-  frames = spent = 0;
-  if (each > 24 && stage.scale > 0.55) { stage.scale = Math.max(0.55, stage.scale - 0.12); layOut(); slowFor = 0; }
-  else if (each > 30 && !options.quality) { slowFor += 1; const names = Object.keys(QUALITY), i = names.indexOf(stage.quality); if (slowFor > 1 && i > 0) { stage.setQuality(names[i - 1]); land.setGrass(stage.level.grass); if (crowd.want > stage.level.people && options.people === null) crowd.setCount(stage.level.people); layOut(); slowFor = 0; } }
-  else if (each < 14 && stage.scale < 1) { stage.scale = Math.min(1, stage.scale + 0.06); layOut(); }
-};
-
+let last = 0, nextBird = 4000;
 const frame = (now) => {
   requestAnimationFrame(frame);
   if (document.hidden) { last = now; return; }
   const real = Math.min(0.1, Math.max(0.001, (now - last) / 1000)), delta = Math.min(0.045, real) * game.time * (game.slow ? 0.2 : 1);
   last = now;
-  if (game.begun) keepSmooth(real);
+  if (game.begun) pace.tick(real);
   inputs.read(real);
   if (game.playing) shortcuts();
   for (const person of world.people) { person.person.wind = options.wind * (bits.rain.visible ? 1.6 : 1); person.person.floorAt ??= groundAt; }

@@ -3,9 +3,9 @@
 const COPY = "erokon";
 const PATIENCE_MS = 3000;
 const FILES = [
-  "./", "suss", "bulge", "slap", "squash", "suck", "slingshot", "icon.svg",
+  "./", "suss", "bulge", "slap", "squash", "suck", "slingshot", "whack", "icon.svg",
   "assets/site.css", "assets/board.css", "assets/suss/suss.css", "assets/slap/slap.css",
-  "assets/suck/suck.css",
+  "assets/suck/suck.css", "assets/slingshot/slingshot.css", "assets/whack/whack.css",
   "assets/site.js", "assets/home.js", "assets/controls.js", "assets/pictures.js",
   "assets/board.js", "assets/press.js", "assets/warp.js",
   "assets/bulge/bulge.js", "assets/squash/squash.js",

@@ -2,7 +2,7 @@
 import * as THREE from "./lib/three.js";
 import { BACK, BEARDS, BROWS, EMOTES, EYES, freshLook, GLASSES, HAIR, HAIR_COLOURS, HATS, IDLES, MADE_OF, MOTIONS, NECK, OUTFITS, PATTERNS, randomFace, randomLook, SHOES, SKINS, TATTOOS, WALKS } from "./looks.js";
 import * as noise from "./noise.js";
-import { button, choices, download, heading, make, note, pickFile, recall, remember, row, slider, smallPicture, swatches, toggle } from "./panel.js";
+import { button, choices, download, heading, make, note, pickFile, recall, redraw, remember, row, slider, smallPicture, swatches, toggle } from "./panel.js";
 
 const FACE = ["head shape", "forehead", "eyebrows", "eyes", "nose", "mouth", "jaw and chin", "cheeks", "ears"];
 const CLOTHES = ["#f4f4ef", "#1c1c1e", "#c23b22", "#e8a90c", "#35b06a", "#19a7a0", "#2f6fd0", "#7b3fd0", "#e0457b", "#8a5a2c"];
@@ -66,16 +66,16 @@ export const cleanLook = (given, sliders) => {
   return look;
 };
 
-const toCode = async (look) => {
-  const usual = freshLook(look.kind), small = { kind: look.kind };
+const toCode = async (look, usual, tag) => {
+  const small = { kind: look.kind, base: look.base, thing: look.thing };
   for (const key of Object.keys(usual)) if (JSON.stringify(look[key]) !== JSON.stringify(usual[key])) small[key] = look[key];
   const packed = new Uint8Array(await new Response(new Blob([JSON.stringify(small)]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
   let text = "";
   for (const byte of packed) text += String.fromCharCode(byte);
-  return `suck1.${btoa(text).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")}`;
+  return `${tag}.${btoa(text).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")}`;
 };
 const fromCode = async (code) => {
-  const text = atob(code.trim().replace(/^suck1\./, "").replaceAll("-", "+").replaceAll("_", "/"));
+  const text = atob(code.trim().replace(/^[a-z]+1\./, "").replaceAll("-", "+").replaceAll("_", "/"));
   const plain = new Response(new Blob([Uint8Array.from(text, (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("deflate-raw")));
   return JSON.parse(await plain.text());
 };
@@ -83,7 +83,18 @@ const fromCode = async (code) => {
 export class Editor {
   constructor({ player, kit, panel, stage, close }) {
     Object.assign(this, { player, kit, panel, stage, finish: close, who: player, tab: "mine", group: "head shape", past: [], ahead: [], locks: new Set(), ticket: 0 });
-    this.saved = recall("people", []);
+    this.saved = recall(this.shelf, []);
+  }
+
+  // What another kind of body does differently.
+  get tabs() { return TABS; }
+  get shelf() { return "people"; }
+  get tag() { return "suck1"; }
+  get usual() { return freshLook(this.look.kind); }
+  get words() { return { saved: "saved people", none: "Nobody yet.", file: "character" }; }
+  clean(look) { return cleanLook(look, this.sliders); }
+  startFrom() {
+    return make("div", { className: "chips" }, ...Object.entries(PRESETS).map(([label, part]) => button(label, () => { const base = label === "just a person" || this.look.madeOf !== "skin" || this.look.fur ? freshLook(this.look.kind) : this.look; this.wear({ ...base, size: 1, ...part, shape: { ...base.shape, ...part.shape }, name: this.look.name }); })));
   }
 
   get look() { return this.who.person.look; }
@@ -176,7 +187,7 @@ export class Editor {
   show(tab, group) {
     this.tab = tab;
     if (group) this.group = group;
-    const { orbit } = this.player, [high, far] = TABS[tab].view;
+    const { orbit } = this.player, [high, far] = this.tabs[tab].view;
     if (orbit) Object.assign(orbit, { toHigh: high, toFar: far, zoom: 1, yaw: tab === "extras" && this.look.back !== "none" ? orbit.yaw : orbit.yaw });
     this.render();
   }
@@ -189,10 +200,10 @@ export class Editor {
     this.line = make("p", { className: "panel__note", role: "status" });
     this.undo = button("[ undo ]", () => this.step(this.past, this.ahead));
     this.redo = button("[ redo ]", () => this.step(this.ahead, this.past));
-    const tabs = make("div", { className: "tabs", role: "group", ariaLabel: "What to change" }, ...Object.keys(TABS).map((name) => button(name, () => this.show(name), { pressed: name === this.tab })));
+    const tabs = make("div", { className: "tabs", role: "group", ariaLabel: "What to change" }, ...Object.keys(this.tabs).map((name) => button(name, () => this.show(name), { pressed: name === this.tab })));
     const lock = this.tab === "mine" ? null : button(this.locks.has(this.tab) ? "kept" : "keep this", () => { if (this.locks.has(this.tab)) this.locks.delete(this.tab); else this.locks.add(this.tab); this.render(); }, { pressed: this.locks.has(this.tab), title: "random leaves this part alone" });
     const body = make("div", { className: "panel__body" }, ...this[`${this.tab}Tab`]().flat(9), this.tab !== "mine" && make("div", { className: "buttons panel__foot" }, button("random " + this.tab, () => this.random(this.tab)), lock));
-    panel.replaceChildren(
+    redraw(panel,
       make("div", { className: "panel__top" }, make("h2", {}, this.who === this.player ? "your character" : this.who.name), row(this.undo, this.redo, button("[ random ]", () => this.random()), button("[ done ]", () => this.finish(), { main: true }))),
       tabs, body, this.line,
     );
@@ -201,7 +212,7 @@ export class Editor {
   }
 
   dial(label, key, how = "paint", options = {}) {
-    return slider(label, this.look[key], { start: freshLook(this.look.kind)[key], input: (value) => this.change({ [key]: value }, how), done: () => this.commit(), ...options });
+    return slider(label, this.look[key], { start: this.usual[key], input: (value) => this.change({ [key]: value }, how), done: () => this.commit(), ...options });
   }
   well(label, key, colours = CLOTHES, how = "paint") {
     const set = (value) => { const extra = key === "skinColour" && !this.look.skinColouring ? { skinColouring: 1 } : key === "eyeColour" && !this.look.eyeColouring ? { eyeColouring: 1 } : key === "legs" && !this.look.legsAmount ? { legsAmount: 1 } : key === "shoesColour" && !this.look.shoesAmount ? { shoesAmount: 1 } : key === "tips" && !this.look.tipsAmount ? { tipsAmount: 0.8 } : {}; this.change({ [key]: value, ...extra }, how); };
@@ -218,15 +229,15 @@ export class Editor {
     const code = make("input", { className: "input", placeholder: "paste a code here", ariaLabel: "character code", on: { keydown: (event) => event.stopPropagation() } });
     const name = make("input", { className: "input", placeholder: "name", value: this.look.name, maxLength: 24, ariaLabel: "name", on: { input: () => { this.look.name = name.value; }, change: () => this.commit(), keydown: (event) => event.stopPropagation() } });
     const people = this.saved.map(({ look, picture }, i) => make("div", { className: "saved" },
-      make("button", { type: "button", className: "saved__face", ariaLabel: `wear ${look.name || "character"}`, on: { click: () => this.wear(cleanLook(look, this.sliders)) } }, picture ? make("img", { src: picture, alt: "" }) : "?", make("span", {}, look.name || `no. ${i + 1}`)),
-      make("button", { type: "button", className: "dial__reset", ariaLabel: `delete ${look.name || `no. ${i + 1}`}`, title: "delete", on: { click: () => { const [gone] = this.saved.splice(i, 1); remember("people", this.saved); this.render(); this.say("Deleted."); this.line.append(" ", button("[ bring back ]", () => { this.saved.splice(i, 0, gone); remember("people", this.saved); this.render(); })); } } }, "×")));
+      make("button", { type: "button", className: "saved__face", ariaLabel: `wear ${look.name || "character"}`, on: { click: () => this.wear(this.clean(look)) } }, picture ? make("img", { src: picture, alt: "" }) : "?", make("span", {}, look.name || `no. ${i + 1}`)),
+      make("button", { type: "button", className: "dial__reset", ariaLabel: `delete ${look.name || `no. ${i + 1}`}`, title: "delete", on: { click: () => { const [gone] = this.saved.splice(i, 1); remember(this.shelf, this.saved); this.render(); this.say("Deleted."); this.line.append(" ", button("[ bring back ]", () => { this.saved.splice(i, 0, gone); remember(this.shelf, this.saved); this.render(); })); } } }, "×")));
     return [
       note("Pick a tab and change anything. You can also click a part of the face or body to jump to it. Drag to turn, scroll to zoom."), name,
-      heading("start from"), make("div", { className: "chips" }, ...Object.entries(PRESETS).map(([label, part]) => button(label, () => { const base = label === "just a person" || this.look.madeOf !== "skin" || this.look.fur ? freshLook(this.look.kind) : this.look; this.wear({ ...base, size: 1, ...part, shape: { ...(part.shape ? base.shape : base.shape), ...part.shape }, name: this.look.name }); }))),
-      heading("saved people"), people.length ? make("div", { className: "people" }, ...people) : note("Nobody yet."),
+      heading("start from"), this.startFrom(),
+      heading(this.words.saved), people.length ? make("div", { className: "people" }, ...people) : note(this.words.none),
       row(button("[ save this one ]", () => this.saveOne(), { main: true })),
-      heading("share"), row(button("copy code", async () => { const text = await toCode(this.look); try { await navigator.clipboard.writeText(text); this.say("Copied. Paste it anywhere."); } catch { code.value = text; code.select(); this.say("Here’s the code. Copy it from the box."); } }), button("save as file", () => download(new Blob([JSON.stringify(this.look, null, 2)], { type: "application/json" }), `${this.look.name || "character"}.json`)), button("open a file", async () => { const file = await pickFile(".json,application/json"); if (!file) return; try { await this.wear(cleanLook(JSON.parse(await file.text()), this.sliders)); } catch { this.say("I can’t read that file."); } })),
-      make("div", { className: "joined" }, code, button("use it", async () => { try { await this.wear(cleanLook(await fromCode(code.value), this.sliders)); } catch { this.say("That code doesn’t work."); } })),
+      heading("share"), row(button("copy code", async () => { const text = await toCode(this.look, this.usual, this.tag); try { await navigator.clipboard.writeText(text); this.say("Copied. Paste it anywhere."); } catch { code.value = text; code.select(); this.say("Here’s the code. Copy it from the box."); } }), button("save as file", () => download(new Blob([JSON.stringify(this.look, null, 2)], { type: "application/json" }), `${this.look.name || this.words.file}.json`)), button("open a file", async () => { const file = await pickFile(".json,application/json"); if (!file) return; try { await this.wear(this.clean(JSON.parse(await file.text()))); } catch { this.say("I can’t read that file."); } })),
+      make("div", { className: "joined" }, code, button("use it", async () => { try { await this.wear(this.clean(await fromCode(code.value))); } catch { this.say("That code doesn’t work."); } })),
     ];
   }
 
@@ -238,7 +249,7 @@ export class Editor {
     const middle = domElement.width / 2 - (this.stage.shiftX ?? 0) * (domElement.width / Math.max(1, domElement.clientWidth));
     small.getContext("2d").drawImage(domElement, middle - side / 2, (domElement.height - side) / 2, side, side, 0, 0, 112, 112);
     this.saved.unshift({ look: JSON.parse(JSON.stringify(this.look)), picture: small.toDataURL("image/jpeg", 0.8) });
-    const kept = remember("people", this.saved);
+    const kept = remember(this.shelf, this.saved);
     this.render();
     this.say(kept ? "Saved on this device." : "There’s no room left on this device. Save it as a file instead.");
     noise.shutter();

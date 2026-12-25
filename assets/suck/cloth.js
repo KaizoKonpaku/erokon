@@ -32,7 +32,7 @@ export class Cape {
   // The top edge is sewn to the shoulders.
   pins() {
     const { person } = this, left = person.bone.upperarm_l.getWorldPosition(new V()), right = person.bone.upperarm_r.getWorldPosition(new V()), neck = person.bone.neck_01.getWorldPosition(new V());
-    const size = person.scale.x, turn = person.bone.spine_03.getWorldQuaternion(new THREE.Quaternion()), back = new V(0, 0, -1).applyQuaternion(turn), up = new V(0, 1, 0).applyQuaternion(turn);
+    const size = person.scale.x * (person.grown ?? 1), turn = person.bone.spine_03.getWorldQuaternion(new THREE.Quaternion()), back = new V(0, 0, -1).applyQuaternion(turn), up = new V(0, 1, 0).applyQuaternion(turn);
     return Array.from({ length: ACROSS }, (_, i) => {
       const t = i / (ACROSS - 1), side = Math.abs(t - 0.5) * 2;
       return right.clone().lerp(left, 0.12 + t * 0.76).lerp(neck, (1 - side) * 0.35).addScaledVector(back, (0.075 + (1 - side) * 0.03) * size).addScaledVector(up, (0.055 - side * 0.01) * size);
@@ -40,7 +40,7 @@ export class Cape {
   }
 
   update(delta, time, { sway = 0.5, wind = 1 } = {}) {
-    const { person, now, before } = this, size = person.scale.x, pins = this.pins();
+    const { person, now, before } = this, size = person.scale.x * (person.grown ?? 1), pins = this.pins();
     const bone = (name) => person.bone[name].getWorldPosition(new V());
     const solids = [[bone("pelvis"), bone("neck_01"), 0.135], ...["l", "r"].flatMap((s) => [[bone(`thigh_${s}`), bone(`calf_${s}`), 0.095], [bone(`calf_${s}`), bone(`foot_${s}`), 0.07]])];
     if (this.fresh || Math.hypot(now[0] - pins[0].x, now[1] - pins[0].y, now[2] - pins[0].z) > 2.5 * size) {

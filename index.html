@@ -15,7 +15,7 @@
     <link rel="modulepreload" href="assets/site.js">
     <script src="assets/home.js" type="module"></script>
     <script type="speculationrules">
-      { "prerender": [{ "where": { "and": [{ "href_matches": "./*" }, { "not": { "href_matches": ["./suck", "./slingshot"] } }] }, "eagerness": "moderate" }] }
+      { "prerender": [{ "where": { "and": [{ "href_matches": "./*" }, { "not": { "href_matches": ["./suck", "./slingshot", "./whack"] } }] }, "eagerness": "moderate" }] }
     </script>
   </head>
   <body>
@@ -71,7 +71,7 @@
               </div>
             </div>
           </section>
-          <section class="cell" data-slot="bottom-left" data-game>
+          <section class="cell" data-slot="center-left" data-game>
             <div class="cell__inner">
               <h2 class="cell__title"><a href="squash" aria-expanded="false" aria-controls="squash-detail">squash</a></h2>
               <div class="detail" id="squash-detail" hidden>
@@ -85,7 +85,8 @@
               </div>
             </div>
           </section>
-          <section class="cell" data-slot="bottom-middle" data-game>
+          <div class="cell" data-slot="center-middle"></div>
+          <section class="cell" data-slot="center-right" data-game>
             <div class="cell__inner">
               <h2 class="cell__title"><a href="suck" aria-expanded="false" aria-controls="suck-detail">suck</a></h2>
               <div class="detail" id="suck-detail" hidden>
@@ -99,16 +100,31 @@
               </div>
             </div>
           </section>
-          <section class="cell" data-slot="bottom-right" data-game>
+          <section class="cell" data-slot="bottom-left" data-game>
             <div class="cell__inner">
               <h2 class="cell__title"><a href="slingshot" aria-expanded="false" aria-controls="slingshot-detail">slingshot</a></h2>
               <div class="detail" id="slingshot-detail" hidden>
                 <p class="detail__over">game 6</p>
-                <p class="detail__body">A big 3D slingshot and two people to aim at. Bring your own 3D models and knock those over too.</p>
+                <p class="detail__body">A big 3D slingshot. Shoot people, animals and walking burgers at each other, change everything about them, or bring your own 3D models. You can also make a room and run around in it with friends.</p>
                 <p class="detail__aside">a big one, about 23 MB the first time</p>
                 <div class="buttons">
                   <button class="button" type="button" data-shut>[ not now ]</button>
                   <a class="button button--main" href="slingshot">[ take a shot → ]</a>
+                </div>
+              </div>
+            </div>
+          </section>
+          <div class="cell" data-slot="bottom-middle"></div>
+          <section class="cell" data-slot="bottom-right" data-game>
+            <div class="cell__inner">
+              <h2 class="cell__title"><a href="whack" aria-expanded="false" aria-controls="whack-detail">whack</a></h2>
+              <div class="detail" id="whack-detail" hidden>
+                <p class="detail__over">game 7</p>
+                <p class="detail__body">There are moles living in my keyboard. They come up with a key on their head, and you hit that key on yours before they’re gone.</p>
+                <p class="detail__aside">alone, or two people on one keyboard</p>
+                <div class="buttons">
+                  <button class="button" type="button" data-shut>[ not now ]</button>
+                  <a class="button button--main" href="whack">[ get them → ]</a>
                 </div>
               </div>
             </div>
@@ -122,7 +138,7 @@
 
       <footer class="bar bar--end">
         <span>made by kon</span>
-        <span>6 games so far</span>
+        <span>7 games so far</span>
       </footer>
     </main>
 
@@ -132,7 +148,7 @@
         <p class="greeting__over">erokon</p>
         <h2 id="greeting-title" tabindex="-1">I’m Kon</h2>
         <p class="greeting__lead">This is my site for things I make for fun.</p>
-        <p class="greeting__more">There are six games up: suss, bulge, slap, squash, suck and slingshot. I’ll add more as I make them.</p>
+        <p class="greeting__more">There are seven games up: suss, bulge, slap, squash, suck, slingshot and whack. I’ll add more as I make them.</p>
       </div>
       <button class="greeting__go" type="button">[ come in ]</button>
     </dialog>

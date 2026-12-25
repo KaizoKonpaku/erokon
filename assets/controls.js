@@ -46,6 +46,21 @@ const reachable = () => {
 
 const isMain = (element) => element.matches(".button--main, .greeting__go");
 
+// Text without buttons in it, or below the last one, can still be read.
+const isFar = (element, body, down) => {
+  if (!body.contains(element)) return false;
+  const box = element.getBoundingClientRect();
+  const view = body.getBoundingClientRect();
+  return (down ? box.top - view.bottom : view.top - box.bottom) > view.height * 0.4;
+};
+const scroll = (element, down) => {
+  const left = down ? element.scrollHeight - element.clientHeight - element.scrollTop : element.scrollTop;
+  if (left < 3) return false;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  element.scrollBy({ top: (down ? 0.6 : -0.6) * element.clientHeight, behavior: calm ? "auto" : "smooth" });
+  return true;
+};
+
 // Goes to the closest thing in that direction, and strongly prefers staying in line.
 export const go = (direction) => {
   const options = reachable().filter((element) => element !== document.activeElement);
@@ -63,18 +78,27 @@ export const go = (direction) => {
     : ["top", "bottom", "left", "right"];
   const middle = (box, a, b) => (box[a] + box[b]) / 2;
 
-  let best = null;
-  let bestScore = Infinity;
-  for (const element of options) {
-    const box = element.getBoundingClientRect();
-    const ahead = (middle(box, start, end) - middle(from, start, end)) * (forwards ? 1 : -1);
-    if (ahead < 4) continue;
-    const gap = Math.max(0, forwards ? box[start] - from[end] : from[start] - box[end]);
-    const aside = Math.max(0, box[crossStart] - from[crossEnd], from[crossStart] - box[crossEnd]);
-    const drift = Math.abs(middle(box, crossStart, crossEnd) - middle(from, crossStart, crossEnd));
-    const score = gap + 3 * aside + 0.1 * drift + 0.1 * ahead;
-    if (score < bestScore) [best, bestScore] = [element, score];
-  }
+  const closest = (elements) => {
+    let best = null;
+    let bestScore = Infinity;
+    for (const element of elements) {
+      const box = element.getBoundingClientRect();
+      const ahead = (middle(box, start, end) - middle(from, start, end)) * (forwards ? 1 : -1);
+      if (ahead < 4) continue;
+      const gap = Math.max(0, forwards ? box[start] - from[end] : from[start] - box[end]);
+      const aside = Math.max(0, box[crossStart] - from[crossEnd], from[crossStart] - box[crossEnd]);
+      const drift = Math.abs(middle(box, crossStart, crossEnd) - middle(from, crossStart, crossEnd));
+      const score = gap + 3 * aside + 0.1 * drift + 0.1 * ahead;
+      if (score < bestScore) [best, bestScore] = [element, score];
+    }
+    return best;
+  };
+  // A panel can be longer than the screen, so everything in it comes before what's around it.
+  const panel = active.closest(".panel");
+  const body = panel?.querySelector(".panel__body") ?? panel;
+  const inside = panel && closest(options.filter((element) => panel.contains(element)));
+  if (panel && !sideways && (!inside || isFar(inside, body, forwards)) && scroll(body, forwards)) return;
+  const best = inside ?? closest(options);
   if (best) focusOn(best);
 };
 
@@ -111,6 +135,13 @@ const letGo = () => {
   aim.release();
 };
 
+const directionOf = ({ x, y }) => {
+  const strongest = Math.abs(x) > Math.abs(y) ? x : y;
+  if (Math.abs(strongest) <= 0.5) return null;
+  if (strongest === x) return x > 0 ? "right" : "left";
+  return y > 0 ? "down" : "up";
+};
+
 const aimWith = (pad, now, seconds) => {
   const { x, y, hit, held, trigger, was } = now;
   if (x || y) {
@@ -128,6 +159,7 @@ const aimWith = (pad, now, seconds) => {
   const size = held(SHOULDERS[1]) - held(SHOULDERS[0]);
   if (size) aim.resize(size * SIZE_SPEED * seconds);
   if (hit(LEFT)) document.querySelector("[data-undo]:enabled")?.click();
+  if (hit(START)) aim.menu?.();
   if (hit(RIGHT)) {
     letGo();
     aim.leave();
@@ -135,21 +167,24 @@ const aimWith = (pad, now, seconds) => {
 };
 
 const steerWith = (pad, now, time) => {
-  const { x, y, hit, was } = now;
-  const strongest = Math.abs(x) > Math.abs(y) ? x : y;
-  let direction = null;
-  if (Math.abs(strongest) > 0.5) {
-    if (strongest === x) direction = x > 0 ? "right" : "left";
-    else direction = y > 0 ? "down" : "up";
-  }
+  const { hit, was } = now;
+  const direction = directionOf(now);
   now.direction = direction;
   now.repeatAt = was.repeatAt;
+  now.sliding = was.sliding;
+  if (now.sliding && direction !== was.direction) {
+    now.sliding.dispatchEvent(new Event("change", { bubbles: true }));
+    now.sliding = null;
+  }
   if (direction && (direction !== was.direction || time >= was.repeatAt)) {
     now.repeatAt = time + (direction === was.direction ? NEXT_REPEAT_MS : FIRST_REPEAT_MS);
     const slider = document.activeElement;
     if (isSlider(slider) && (direction === "left" || direction === "right")) {
-      slider.value = Number(slider.value) + (direction === "right" ? 1 : -1);
+      // One step at a time, and faster while it's held.
+      const step = direction === was.direction ? Math.max(1, Math.round((slider.max - slider.min) / 40)) : 1;
+      slider.value = Number(slider.value) + (direction === "right" ? step : -step);
       slider.dispatchEvent(new Event("input", { bubbles: true }));
+      now.sliding = slider;
     } else {
       go(direction);
     }
@@ -184,11 +219,18 @@ const read = (pad, time, seconds) => {
     lastPad = pad.index;
     aim?.usedPad();
   }
-  if (aim?.isOn()) {
+  now.aiming = Boolean(aim?.isOn());
+  if (now.aiming) {
     aimWith(pad, now, seconds);
   } else {
     letGo();
-    steerWith(pad, now, time);
+    if (was.aiming) {
+      // The press that opened a menu shouldn't choose something in it as well.
+      now.direction = directionOf(now);
+      now.repeatAt = Infinity;
+    } else {
+      steerWith(pad, now, time);
+    }
   }
   delete now.was;
   before.set(pad.index, now);

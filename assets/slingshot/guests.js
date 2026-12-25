@@ -1,88 +1,14 @@
-// Models you bring yourself. They are read in the browser and kept on this device.
+// Models you bring yourself, standing about just as they are.
 import { groundAt } from "../suck/land.js";
 import * as THREE from "../suck/lib/three.js";
 import { RAPIER } from "../suck/world.js";
-import { DRACOLoader, FBXLoader, MTLLoader, OBJLoader, PLYLoader, STLLoader } from "./loaders.js";
+import { hop, smooth, turned } from "./flight.js";
+import { forget, keep, readModel } from "./library.js";
 
 const V = THREE.Vector3;
-export const TYPES = ["glb", "gltf", "vrm", "fbx", "obj", "stl", "ply"];
-const ending = (name) => name.toLowerCase().split(".").pop();
-
-// Files can point at pictures and parts next to them. Only files you picked yourself are ever opened.
-const readModel = async (files) => {
-  const main = files.find(({ name }) => TYPES.includes(ending(name)));
-  if (!main) throw new Error("no model");
-  const urls = new Map(files.map(({ name, data }) => [name.toLowerCase(), URL.createObjectURL(new Blob([data]))]));
-  const manager = new THREE.LoadingManager();
-  manager.setURLModifier((url) => {
-    if (url.startsWith("blob:") || url.startsWith("data:")) { const name = decodeURIComponent(url.split("/").pop()).toLowerCase(); return urls.get(name) ?? url; }
-    return urls.get(decodeURIComponent(url.split(/[\\/]/).pop().split("?")[0]).toLowerCase()) ?? "data:,";
-  });
-  const kind = ending(main.name), data = main.data.slice(0), plain = () => new THREE.MeshPhysicalMaterial({ color: "#c9c5bb", roughness: 0.6 });
-  // Pictures next to the model arrive a little later than the model itself.
-  const pictures = files.length > 1 ? new Promise((go) => { manager.onLoad = go; setTimeout(go, 6000); }) : null;
-  let scene, clips = [];
-  if (["glb", "gltf", "vrm"].includes(kind)) {
-    const loader = new THREE.GLTFLoader(manager), draco = new DRACOLoader().setDecoderPath(new URL("draco/", import.meta.url).href);
-    loader.setMeshoptDecoder(THREE.MeshoptDecoder);
-    loader.setDRACOLoader(draco);
-    const result = await loader.parseAsync(data, "");
-    draco.dispose();
-    scene = result.scene ?? result.scenes[0];
-    clips = result.animations;
-  } else if (kind === "fbx") {
-    scene = new FBXLoader(manager).parse(data, "");
-    clips = scene.animations;
-    await pictures;
-  } else if (kind === "obj") {
-    const loader = new OBJLoader(manager), colours = files.find(({ name }) => ending(name) === "mtl");
-    if (colours) { const set = new MTLLoader(manager).parse(new TextDecoder().decode(colours.data), ""); set.preload(); loader.setMaterials(set); }
-    scene = loader.parse(new TextDecoder().decode(data));
-    if (colours) await pictures;
-    if (!colours) scene.traverse((node) => { if (node.isMesh) node.material = plain(); });
-  } else {
-    const geometry = (kind === "stl" ? new STLLoader() : new PLYLoader()).parse(data);
-    if (!geometry.attributes.normal) geometry.computeVertexNormals();
-    const material = plain();
-    if (geometry.attributes.color) { material.vertexColors = true; material.color.set("#fff"); }
-    scene = new THREE.Group().add(new THREE.Mesh(geometry, material));
-    if (kind === "stl") scene.rotation.x = -Math.PI / 2;
-  }
-  setTimeout(() => { for (const url of urls.values()) URL.revokeObjectURL(url); }, 20000);
-
-  let meshes = 0;
-  const extra = [];
-  scene.traverse((node) => {
-    // Lights and cameras inside a file would change the whole place.
-    if (node.isLight || node.isCamera) extra.push(node);
-    if (!node.isMesh) return;
-    meshes += 1;
-    node.castShadow = node.receiveShadow = true;
-    node.frustumCulled = !node.isSkinnedMesh;
-    for (const material of [node.material].flat()) for (const key of ["map", "normalMap"]) if (material[key]) material[key].anisotropy = 8;
-  });
-  for (const node of extra) node.removeFromParent();
-  if (!meshes) throw new Error("empty");
-  return { scene, clips };
-};
-
-// ---- kept on this device
-const store = (mode, run) => new Promise((done, fail) => {
-  const open = indexedDB.open("slingshot", 1);
-  open.onupgradeneeded = () => open.result.createObjectStore("models", { keyPath: "id" });
-  open.onerror = () => fail(open.error);
-  open.onsuccess = () => {
-    const work = open.result.transaction("models", mode), answer = run(work.objectStore("models"));
-    work.oncomplete = () => { open.result.close(); done(answer?.result); };
-    work.onerror = work.onabort = () => { open.result.close(); fail(work.error); };
-  };
-});
-export const keptModels = () => store("readonly", (models) => models.getAll()).then((list) => list.sort((a, b) => a.when - b.when)).catch(() => []);
-const keep = (entry) => store("readwrite", (models) => models.put(entry));
-const forget = (id) => store("readwrite", (models) => models.delete(id)).catch(() => {});
 
 export class Guest {
-  constructor(world, entry) { Object.assign(this, { world, entry, clips: [], isGuest: true }); }
+  constructor(world, entry) { Object.assign(this, { world, entry, clips: [], isGuest: true, bones: new Map(), unbent: new Map() }); }
   get name() { return this.entry.name; }
   get spot() { return this.entry.spot; }
 
@@ -91,6 +17,7 @@ export class Guest {
     guest.inner = new THREE.Group().add(scene);
     guest.clips = clips.filter((clip) => clip.tracks.length);
     guest.mixer = new THREE.AnimationMixer(scene);
+    scene.traverse((node) => { if (node.isSkinnedMesh) for (const bone of node.skeleton.bones) if (bone.parent) guest.bones.set(bone.name, bone); });
     // Files use metres, centimetres or anything else, so odd sizes become person sized.
     scene.updateMatrixWorld(true);
     // Standing still looks better than the first movement, which is often arms straight out.
@@ -111,33 +38,127 @@ export class Guest {
   }
 
   play(number) {
+    this.unbend();
     this.mixer.stopAllAction();
     this.spot.clip = number;
     const clip = this.clips[number];
     if (clip) { this.mixer.clipAction(clip).play(); this.mixer.update(0); }
   }
 
-  // Puts it on the ground at its spot, with a body of the right size.
-  place() {
-    const { spot, inner, world } = this;
-    if (this.thing) world.remove(this.thing);
+  // Sizes, tips and centres the model, and says how big it came out.
+  shapeUp() {
+    const { spot, inner } = this;
     inner.removeFromParent();
     inner.position.set(0, 0, 0);
     inner.rotation.set(THREE.MathUtils.degToRad(spot.tilt ?? 0), 0, 0);
     inner.scale.setScalar(this.base * spot.size);
-    const box = this.measure(), centre = box.getCenter(new V()), half = box.getSize(new V()).multiplyScalar(0.5).max(new V(0.02, 0.02, 0.02));
+    this.bend();
+    const box = this.measure(), centre = box.getCenter(new V());
+    this.half = box.getSize(new V()).multiplyScalar(0.5).max(new V(0.02, 0.02, 0.02));
     inner.position.sub(centre);
-    const turn = new THREE.Quaternion().setFromAxisAngle(new V(0, 1, 0), (spot.yaw * Math.PI) / 180), at = new V(spot.x, groundAt(spot.x, spot.z) + half.y + 0.01, spot.z);
-    // Arms stick out of the box, so the part that gets hit is a little slimmer.
-    const shape = RAPIER.ColliderDesc.cuboid(half.x * (half.x > half.z * 2.5 ? 0.6 : 0.92), half.y, half.z * 0.92);
-    this.thing = world.addBody(new THREE.Group().add(inner), [shape], at, { turn, fixed: !spot.falls, weight: Math.min(900, Math.max(12, 45 / (half.x * half.y * half.z * 8))), slip: 0.9, label: this.name, half });
-    this.thing.guest = this;
-    this.thing.mesh.userData.guest = this;
-    this.half = half;
-    this.thing.body.sleep?.();
+    this.innerAt = inner.position.clone();
+    this.landing = null;
+    return this.half;
   }
 
-  update(delta) { if (this.clips.length) this.mixer.update(delta); }
+  makeBody(at, turn, fixed) {
+    const { half, world } = this;
+    // Arms stick out of the box, so the part that gets hit is a little slimmer.
+    const shape = RAPIER.ColliderDesc.cuboid(half.x * (half.x > half.z * 2.5 ? 0.6 : 0.92), half.y, half.z * 0.92);
+    this.thing = world.addBody(new THREE.Group().add(this.inner), [shape], at, { turn, fixed, weight: Math.min(900, Math.max(12, 45 / (half.x * half.y * half.z * 8))), slip: 0.9, label: this.name, half });
+    this.thing.guest = this;
+    this.thing.mesh.userData.guest = this;
+    return this.thing;
+  }
+
+  get root() { return this.loaded ? this.holder : this.thing?.mesh; }
+  // Puts it on the ground at its spot, with a body of the right size. With jump, it flies there.
+  place(jump = false) {
+    const { spot, world } = this, was = jump && this.root ? { at: this.root.position.clone(), turn: this.root.quaternion.clone(), time: 0 } : null;
+    if (this.thing) world.remove(this.thing);
+    this.holder?.removeFromParent();
+    this.loaded = false;
+    const half = this.shapeUp(), turn = new THREE.Quaternion().setFromAxisAngle(new V(0, 1, 0), (spot.yaw * Math.PI) / 180);
+    this.makeBody(new V(spot.x, groundAt(spot.x, spot.z) + half.y + 0.01, spot.z), turn, !spot.falls);
+    this.thing.body.sleep?.();
+    if (was && was.at.distanceTo(this.thing.mesh.position) > 0.35) { this.landing = { ...was, long: 0.65 }; this.comeBack(0); }
+  }
+  comeBack(delta) {
+    const { landing, inner, thing } = this;
+    if (!thing || (landing.time += delta / landing.long) >= 1) { inner.position.copy(this.innerAt); this.landing = null; return; }
+    const { position, quaternion } = thing.mesh, off = hop(landing.at, position, landing.time, 1.9).sub(position).applyQuaternion(quaternion.clone().invert());
+    inner.position.copy(this.innerAt).add(off);
+  }
+
+  // Into the slingshot.
+  load() {
+    const root = this.root;
+    this.enter = root ? { at: root.position.clone(), turn: root.quaternion.clone(), time: 0 } : null;
+    if (this.thing) this.world.remove(this.thing);
+    this.holder?.removeFromParent();
+    this.thing = null;
+    this.shapeUp();
+    this.holder = new THREE.Group().add(this.inner);
+    this.world.scene.add(this.holder);
+    this.loaded = true;
+  }
+
+  get radius() { return Math.max(this.half.x, this.half.y, this.half.z); }
+
+  settle() { this.enter = null; }
+  holdAt(centre, way, delta = 0) {
+    const { holder, enter } = this;
+    holder.position.copy(centre).addScaledVector(way, Math.min(this.half.z, 0.5) * 0.5);
+    holder.quaternion.setFromAxisAngle(new V(0, 1, 0), Math.atan2(way.x, way.z)).multiply(turned(this.spot.hold ?? []));
+    if (!enter) return;
+    enter.time += delta / 0.6;
+    if (enter.time >= 1) { this.enter = null; this.world.onArrive?.(this); return; }
+    holder.position.copy(hop(enter.at, holder.position, enter.time, 1.5));
+    holder.quaternion.copy(enter.turn.clone().slerp(holder.quaternion, smooth(enter.time)));
+  }
+
+  // ---- posing by hand. Any model with bones can be bent.
+  joints() {
+    const links = [], from = new V(), to = new V();
+    for (const bone of this.bones.values()) {
+      const { parent } = bone;
+      if (!this.bones.has(parent.name)) continue;
+      links.push({ name: parent.name, label: parent.name.replace(/^mixamorig:?/, "").replaceAll("_", " "), bone: parent, at: (out) => bone.getWorldPosition(out), long: parent.getWorldPosition(from).distanceTo(bone.getWorldPosition(to)) });
+    }
+    // Fingers and other tiny bones would only be in the way.
+    return links.sort((a, b) => b.long - a.long).filter(({ long }) => long > this.radius * 0.07).slice(0, 26);
+  }
+  turnOf(name) { return this.spot.turns?.[name] ?? [0, 0, 0]; }
+  setTurn(name, turn) {
+    const turns = { ...this.spot.turns, [name]: turn };
+    if (!turn.some((n) => Math.abs(n) > 0.05)) delete turns[name];
+    this.spot.turns = turns;
+    this.bend();
+  }
+  // The turns go on top of whatever its own movement does.
+  bend() {
+    this.unbend();
+    for (const [name, turn] of Object.entries(this.spot.turns ?? {})) { const bone = this.bones.get(name); if (!bone) continue; this.unbent.set(bone, bone.quaternion.clone()); bone.quaternion.premultiply(turned(turn)); }
+  }
+  unbend() { for (const [bone, turn] of this.unbent) bone.quaternion.copy(turn); this.unbent.clear(); }
+
+  launch(speed) {
+    const { position, quaternion } = this.holder, way = speed.clone().normalize();
+    this.holder.removeFromParent();
+    this.loaded = false;
+    const thing = this.makeBody(position.clone(), quaternion.clone(), false), flies = this.spot.flies ?? "steady";
+    thing.body.setLinvel(speed, true);
+    if (flies === "tumbling") { const side = new V(0, 1, 0).cross(way).normalize().multiplyScalar(-9); thing.body.setAngvel(side, true); }
+    else if (flies === "spinning") thing.body.setAngvel({ x: 0, y: 14, z: 0 }, true);
+    return thing;
+  }
+
+  update(delta) {
+    this.unbend();
+    if (this.clips.length) this.mixer.update(delta);
+    this.bend();
+    if (this.landing) this.comeBack(delta);
+  }
   save() { return keep(this.entry); }
-  remove() { this.world.remove(this.thing); return forget(this.entry.id); }
+  remove() { if (this.thing) this.world.remove(this.thing); this.holder?.removeFromParent(); return forget(this.entry.id); }
 }

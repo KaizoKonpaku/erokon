@@ -108,6 +108,15 @@ export class Stage {
     this.resize();
   }
 
+  // Gets something new ready before it's in the picture, so nothing stutters when it turns up.
+  async warm(object) {
+    const { renderer, composer, camera, scene } = this, before = renderer.getRenderTarget();
+    renderer.setRenderTarget(composer.renderTarget1);
+    const ready = renderer.compileAsync(object, camera, scene).catch(() => {});
+    renderer.setRenderTarget(before);
+    await Promise.race([ready, new Promise((go) => { setTimeout(go, 3000); })]);
+  }
+
   resize() {
     const { clientWidth, clientHeight } = this.renderer.domElement.parentElement;
     const w = Math.max(1, clientWidth), h = Math.max(1, clientHeight);

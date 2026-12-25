@@ -1,0 +1,1055 @@
+/* Everything on top of the keyboard. */
+.stage--world:has([data-play]) {
+  background: var(--paper);
+}
+
+.stage--world canvas {
+  cursor: pointer;
+}
+
+.sheet .field {
+  margin-top: 0.75rem;
+}
+
+.sheet .chips .button {
+  min-height: 2.4rem;
+}
+
+.sheet__title {
+  font-variant-numeric: tabular-nums;
+}
+
+.hud__score {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud__score p {
+  padding: 0.3rem 0.6rem;
+  margin: 0;
+}
+
+.hud__score b {
+  display: inline-block;
+  font-size: 1.15rem;
+}
+
+.hud__score span {
+  display: inline-block;
+}
+
+.hud__score span:not(:empty) {
+  margin-left: 0.6rem;
+  color: var(--ink-soft);
+}
+
+/* Fills up with every hit. Full means double points. */
+.hud__heat {
+  height: 5px;
+  background: linear-gradient(90deg, #ffc93c, #ff4a30) 0 / 100% 100% no-repeat;
+  clip-path: inset(0 calc(100% - var(--heat, 0) * 100%) 0 0);
+  transition: clip-path 160ms ease-out;
+}
+
+.is-hot .hud__heat {
+  animation: hue 1s linear infinite;
+}
+
+.hud__score .hud__extra {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 0.4rem;
+  background: var(--ink);
+  color: var(--paper);
+  white-space: pre;
+}
+
+.hud__extra:empty {
+  display: none;
+}
+
+/* The three stars of a level, on the way to each of them. */
+.hud__goal {
+  position: relative;
+  display: none;
+  height: 1.5rem;
+  margin: 0.1rem 1rem 0.2rem 0.6rem;
+}
+
+.hud__goal::before,
+.hud__goal::after {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: var(--line);
+  content: "";
+}
+
+.hud__goal::after {
+  height: 3px;
+  margin-top: -1px;
+  background: var(--ink);
+  scale: var(--goal, 0) 1;
+  transform-origin: 0 50%;
+}
+
+.hud__goal b {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  padding: 0 0.1rem;
+  background: var(--paper);
+  font-size: 0.95rem;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+}
+
+[data-tour="yes"] .hud__goal {
+  display: block;
+}
+
+.hud__middle {
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  display: grid;
+  gap: 0.4rem;
+  justify-items: center;
+  transform: translateX(-50%);
+}
+
+.hud__clock {
+  min-width: 4.2rem;
+  padding: 0.15rem 0.7rem;
+  margin: 0;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 1.7rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.is-last .hud__clock {
+  background: #ff4a30;
+  color: #fff;
+  animation: beat 1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.is-cold .hud__clock {
+  background: #6fd6ff;
+  color: #101010;
+}
+
+.is-hot .hud__clock {
+  background: #ffc93c;
+  color: #101010;
+}
+
+/* How much is left of the big one. */
+.hud__boss {
+  display: none;
+  width: min(24rem, 40vw);
+  height: 0.8rem;
+  padding: 2px;
+  border: 2px solid var(--ink);
+  background: linear-gradient(#ff3b6b, #ff3b6b) 0 / calc(var(--boss, 1) * 100%) 100% no-repeat content-box var(--paper);
+  transition: background-size 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-mode="boss"] .hud__boss {
+  display: block;
+}
+
+.hud__word {
+  display: flex;
+  margin: 0;
+}
+
+.hud__word:empty {
+  display: none;
+}
+
+.hud__word span {
+  min-width: 1.5em;
+  padding: 0.05em 0.2em;
+  border: 1px solid var(--line);
+  margin-left: -1px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: min(clamp(1.5rem, 3.4vw, 2.6rem), calc((100vw - 4rem) / var(--long, 5) / 1.55));
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  animation: letter 300ms cubic-bezier(0.16, 1.4, 0.3, 1) both;
+}
+
+.hud__word .is-done {
+  background: #22b573;
+  color: #fff;
+}
+
+.hud__word .is-next {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.is-lost span {
+  background: #ff4a30;
+  color: #fff;
+}
+
+/* One number for each side when two people share the keyboard. */
+.hud__side {
+  position: absolute;
+  bottom: 0.75rem;
+  display: none;
+  padding: 0.2rem 0.8rem;
+  margin: 0;
+  background: var(--hand);
+  color: #fff;
+  font-size: clamp(1.6rem, 4vw, 3rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.hud__side--left {
+  --hand: #ff4a30;
+  left: 0.75rem;
+}
+
+.hud__side--right {
+  --hand: #2f6bff;
+  right: 0.75rem;
+}
+
+[data-mode="two"] .hud__side {
+  display: block;
+}
+
+/* Two people with one phone between them: the one on top reads it from the other side. */
+[data-size="pocket"] .hud__side--left {
+  top: 0.75rem;
+  bottom: auto;
+  rotate: 180deg;
+}
+
+[data-mode="two"] .hud__score,
+[data-mode="idle"] :is(.hud__score, .hud__clock, .hud__middle) {
+  display: none;
+}
+
+/* The page with the result says it all. */
+[data-state="over"] :is(.hud__score, .hud__middle, .hud__menu, .hud__side),
+[data-state="yours"] :is(.hud__score, .hud__middle, .hud__menu, .hud__side) {
+  display: none;
+}
+
+.hud__play {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 50%;
+  display: none;
+  transform: translateX(-50%);
+}
+
+[data-mode="idle"] .hud__play {
+  display: block;
+}
+
+[data-mode="idle"] [data-pause] {
+  display: none;
+}
+
+.stage--world .hud__hint {
+  bottom: 0.9rem;
+  transition:
+    opacity 260ms ease,
+    translate 260ms ease,
+    display 260ms allow-discrete;
+}
+
+.stage--world .hud__hint[hidden] {
+  opacity: 0;
+  translate: 0 0.6rem;
+}
+
+.hud__big {
+  position: absolute;
+  top: 34%;
+  left: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+}
+
+.hud__big span {
+  display: block;
+  padding: 0.08em 0.3em;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: clamp(3rem, 11vw, 7.5rem);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+  white-space: nowrap;
+  animation: slam 360ms cubic-bezier(0.16, 1.4, 0.3, 1) both;
+}
+
+.hud__big[data-tone="card"] span {
+  font-size: clamp(1.6rem, 5vw, 3.6rem);
+}
+
+.hud__big[data-tone="hot"] span {
+  background: #ffc93c;
+  color: #101010;
+}
+
+/* The party at the end stays in view. */
+[data-state="ending"] .hud__big {
+  top: 19%;
+}
+
+[data-state="ending"] .hud__big span {
+  font-size: clamp(2rem, 6vw, 4rem);
+}
+
+/* Everything counts double. */
+.is-hot::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  box-shadow: inset 0 0 7rem 0.6rem rgba(255, 180, 40, 0.6);
+  content: "";
+  pointer-events: none;
+  animation:
+    cold 300ms ease both,
+    hue 2s linear infinite;
+}
+
+/* Blue edges while everything is slow. */
+.is-cold::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  box-shadow: inset 0 0 8rem 1rem rgba(111, 214, 255, 0.6);
+  content: "";
+  pointer-events: none;
+  animation: cold 400ms ease both;
+}
+
+.pops {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+}
+
+.pop span {
+  display: block;
+  width: max-content;
+  padding: 0.15rem 0.45rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+  translate: -50% -50%;
+  animation: pop-word 1100ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pop--big span {
+  padding: 0.25rem 0.65rem;
+  font-size: 1.35rem;
+}
+
+.pop--bad span {
+  background: #ff4a30;
+  color: #fff;
+}
+
+@keyframes pop-word {
+  0% {
+    opacity: 0;
+    scale: 0.3;
+  }
+
+  14% {
+    opacity: 1;
+    scale: 1.18;
+  }
+
+  26%,
+  66% {
+    opacity: 1;
+    scale: 1;
+  }
+
+  100% {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+@keyframes slam {
+  from {
+    opacity: 0;
+    scale: 1.9;
+  }
+}
+
+@keyframes beat {
+  0% {
+    scale: 1.18;
+  }
+
+  45% {
+    scale: 1;
+  }
+}
+
+@keyframes cold {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Pages come in from the left and leave the keyboard next to them in view. */
+.stage--world .sheet {
+  inset: 0 auto 0 0;
+  width: clamp(22rem, 42%, 38rem);
+  justify-content: safe center;
+  padding: clamp(1.25rem, 3vw, 2.75rem);
+  border-right: 1px solid var(--line);
+  scrollbar-width: thin;
+  transition:
+    translate 520ms cubic-bezier(0.7, 0, 0.2, 1),
+    display 520ms allow-discrete;
+}
+
+.stage--world .sheet[hidden] {
+  display: none !important;
+  translate: -101% 0;
+}
+
+.stage--world .panel {
+  z-index: 3;
+  transition:
+    translate 420ms cubic-bezier(0.7, 0, 0.2, 1),
+    display 420ms allow-discrete;
+}
+
+.stage--world .panel[hidden] {
+  translate: 101% 0;
+}
+
+.stage--world .detail {
+  width: 100%;
+}
+
+.stage--world .detail__body {
+  font-size: 0.9rem;
+}
+
+.stage--world .sheet .chips .button {
+  min-height: 2.2rem;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.7rem;
+}
+
+.about {
+  color: var(--ink-soft);
+}
+
+/* Everything on the first page has to fit without scrolling. */
+.stage--world [data-intro] .buttons {
+  display: grid;
+  gap: 0.4rem;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.stage--world [data-intro] .buttons .button {
+  padding-inline: 0.4rem;
+  white-space: nowrap;
+}
+
+.stage--world [data-intro] .button--main {
+  grid-column: 1 / -1;
+}
+
+.stage--world [data-intro] .field {
+  margin-top: 0.55rem;
+}
+
+.stage--world [data-options] {
+  display: grid;
+  align-items: start;
+  column-gap: 0.9rem;
+  grid-template-columns: auto 1fr;
+}
+
+.stage--world [data-options] .button {
+  padding-inline: 0.5rem;
+}
+
+.stage--world [data-options] .field:nth-child(-n + 2) {
+  grid-column: 1 / -1;
+}
+
+.chips--pause {
+  padding-top: 1rem;
+}
+
+.chips--pause .button {
+  text-transform: uppercase;
+}
+
+.stage--world .panel .tabs .button {
+  padding-inline: 0.5rem;
+}
+
+@starting-style {
+  .stage--world .sheet:not([hidden]) {
+    translate: -101% 0;
+  }
+
+  .stage--world .panel:not([hidden]) {
+    translate: 101% 0;
+  }
+
+  .stage--world .hud__hint:not([hidden]) {
+    opacity: 0;
+    translate: 0 0.6rem;
+  }
+}
+
+.stage--world .mark {
+  transition:
+    opacity 300ms ease,
+    display 300ms allow-discrete;
+}
+
+.stage--world:not(:has(.sheet:not([hidden]))) .mark {
+  display: none;
+  opacity: 0;
+}
+
+/* ---- results */
+.stats {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats td {
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.stats td:first-child {
+  color: var(--ink-soft);
+}
+
+.stats td:last-child {
+  text-align: right;
+}
+
+.detail .sum {
+  padding-bottom: 0.6rem;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.detail .stars {
+  display: flex;
+  gap: 0.5rem;
+  padding-bottom: 0.6rem;
+  font-size: 3rem;
+  line-height: 1;
+}
+
+.stars span {
+  color: var(--line);
+}
+
+.stars .is-on {
+  opacity: 0;
+}
+
+.stars .is-in {
+  color: #ffb800;
+  opacity: 1;
+  animation: star 460ms cubic-bezier(0.16, 1.5, 0.3, 1) both;
+}
+
+/* ---- the tour */
+.world h2 {
+  margin: 1.1rem 0 0.4rem;
+  font-size: 0.85rem;
+}
+
+.levels {
+  display: grid;
+  gap: 0.4rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.level {
+  display: grid;
+  gap: 0.15rem;
+  align-content: start;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.level b {
+  font-size: 1.05rem;
+}
+
+.level small {
+  color: #d18a00;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+}
+
+.level:is(:hover, :focus-visible) {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.level:disabled {
+  background: var(--hatch);
+  cursor: default;
+  opacity: 0.4;
+}
+
+/* ---- badges */
+.badges {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  gap: 0 1.2rem;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  list-style: none;
+}
+
+.badges li {
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--ink-soft);
+}
+
+.badges b {
+  display: block;
+}
+
+.badges .is-on b {
+  color: var(--ink);
+}
+
+.toasts {
+  position: absolute;
+  z-index: 2;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  display: grid;
+  gap: 0.4rem;
+  justify-items: end;
+  pointer-events: none;
+}
+
+.toast {
+  padding: 0.4rem 0.8rem;
+  margin: 0;
+  background: var(--ink);
+  color: var(--paper);
+  animation: toast 3600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.toast b {
+  color: #ffc93c;
+}
+
+/* ---- ready-made looks */
+.looks {
+  display: grid;
+  gap: 0.4rem;
+  grid-template-columns: repeat(auto-fill, minmax(8.6rem, 1fr));
+}
+
+.looks--small {
+  grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr));
+}
+
+.look {
+  display: grid;
+  width: 100%;
+  gap: 0.35rem;
+  padding: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.look:is(:hover, :focus-visible) {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.look__keys {
+  display: flex;
+  height: 1.9rem;
+}
+
+.look__keys i {
+  flex: 1;
+}
+
+.look__keys i:nth-child(2) {
+  flex: 2.4;
+}
+
+.look__own {
+  position: relative;
+}
+
+.look__own .dial__reset {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  background: var(--paper);
+}
+
+/* ---- squares that cover everything for a moment */
+.wipe {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--across, 12), 1fr);
+  pointer-events: none;
+}
+
+.wipe i {
+  background: var(--ink);
+  outline: 1px solid var(--ink);
+  scale: 0;
+  transition: scale 240ms cubic-bezier(0.7, 0, 0.2, 1) var(--late);
+}
+
+.wipe[data-go="in"] i {
+  scale: 1;
+
+  @starting-style {
+    scale: 0;
+  }
+}
+
+.wipe[data-go="out"] i {
+  scale: 0;
+}
+
+@keyframes hue {
+  50% {
+    filter: hue-rotate(-50deg);
+  }
+}
+
+@keyframes letter {
+  from {
+    opacity: 0;
+    translate: 0 -0.5em;
+  }
+}
+
+@keyframes star {
+  from {
+    opacity: 0;
+    rotate: -140deg;
+    scale: 3.2;
+  }
+}
+
+@keyframes toast {
+  0% {
+    opacity: 0;
+    translate: 2rem 0;
+  }
+
+  8%,
+  86% {
+    opacity: 1;
+    translate: 0;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---- phones: no frame round it, and everything where a thumb can reach */
+@media (max-width: 760px), (max-height: 480px) {
+  body {
+    padding: 0;
+    animation: none;
+  }
+
+  .frame--full {
+    height: 100vh;
+    height: 100dvh;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .bar--end,
+  .frame:has([data-state="count"], [data-state="on"], [data-state="ending"]) > .bar,
+  .stage--world .mark,
+  .hud__menu :is([data-light], [data-sound]),
+  .hud__score [data-best] {
+    display: none;
+  }
+
+  .hud__menu {
+    left: auto;
+  }
+
+  .hud .button {
+    min-height: 2.6rem;
+    padding-inline: 0.8rem;
+    font-size: 0.68rem;
+  }
+
+  .hud__score {
+    max-width: calc(50% - 3.4rem);
+  }
+
+  .hud__score [data-row]:not(:empty) {
+    display: block;
+    margin-left: 0;
+    font-size: 0.68rem;
+  }
+
+  .hud__clock {
+    min-width: 3.6rem;
+    font-size: 1.4rem;
+  }
+
+  .stage--world .sheet__title {
+    font-size: 1.5rem;
+  }
+
+  .stage--world .detail {
+    margin-top: 0.75rem;
+  }
+
+  .stage--world .detail__body {
+    padding-block: 0.7rem;
+    font-size: 0.85rem;
+    line-height: 1.55;
+  }
+
+  .detail .stars {
+    font-size: 2.4rem;
+  }
+
+  /* What you'd press next is always in view. */
+  .stage--world .sheet {
+    padding: 1rem 1rem 0;
+    justify-content: flex-start;
+  }
+
+  .stage--world .detail > .buttons {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    margin: 1rem -1rem 0;
+    background: var(--paper);
+  }
+
+  .stage--world .detail > .buttons .button {
+    flex: 1 1 auto;
+  }
+
+  .message:empty {
+    display: none;
+  }
+
+  .panel__top {
+    flex-wrap: nowrap;
+  }
+
+  .panel__top .buttons {
+    flex-wrap: nowrap;
+  }
+
+  .stage--world .panel h2 {
+    font-size: 0.95rem;
+  }
+
+  .level {
+    padding: 0.45rem;
+    font-size: 0.66rem;
+  }
+
+  .level small {
+    letter-spacing: 0;
+  }
+}
+
+@media (max-width: 760px), (max-width: 1100px) and (orientation: portrait) {
+  .stage--world .sheet {
+    inset: auto 0 0;
+    width: 100%;
+    height: 66%;
+    border-top: 1px solid var(--line);
+    border-right: 0;
+  }
+
+  .stage--world .sheet[hidden],
+  .stage--world .panel[hidden] {
+    translate: 0 101%;
+  }
+
+  .stage--world .panel {
+    top: auto;
+    left: 0;
+    width: 100%;
+    height: 58%;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .stage--world .panel .tabs {
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+
+  /* The lights at the front of the keyboard show how much of him is left. */
+  [data-size="pocket"][data-mode="two"] .hud__middle,
+  [data-size="pocket"][data-mode="boss"] .hud__boss {
+    display: none;
+  }
+
+  .toasts {
+    right: 50%;
+    bottom: 3.4rem;
+    justify-items: center;
+    translate: 50% 0;
+  }
+
+  @starting-style {
+    .stage--world :is(.sheet, .panel):not([hidden]) {
+      translate: 0 101%;
+    }
+  }
+}
+
+/* Lying on its side there is hardly any height. */
+@media (max-height: 480px) and (min-width: 761px) {
+  :root {
+    --bar: 2.1rem;
+  }
+
+  .stage--world .sheet {
+    width: 50%;
+  }
+
+  .stage--world .panel {
+    width: 50%;
+  }
+
+  .panel__top {
+    padding: 0.4rem 0.75rem;
+  }
+
+  .hud__score,
+  .hud__menu,
+  .hud__middle {
+    top: 0.4rem;
+  }
+
+  .hud__middle {
+    grid-auto-flow: column;
+    align-items: center;
+  }
+}
+
+/* On the desktop itself there is no frame, and the messages are small cards. */
+.is-wallpaper body {
+  padding: 0;
+  animation: none;
+}
+
+.is-wallpaper .frame {
+  width: 100%;
+  height: 100vh;
+  border: 0;
+  box-shadow: none;
+}
+
+.is-wallpaper :is(.bar, .mark, .hud__menu) {
+  display: none;
+}
+
+.is-wallpaper .stage--world .sheet {
+  inset: 50% auto auto 50%;
+  width: min(46rem, 80vw);
+  max-height: 84vh;
+  justify-content: flex-start;
+  padding: 2rem;
+  border: 1px solid var(--line);
+  transform: translate(-50%, -50%);
+}
+
+.is-wallpaper .stage--world .sheet[hidden] {
+  opacity: 0;
+  translate: 0 -3rem;
+}
+
+.is-wallpaper .stage--world .panel {
+  top: var(--above, 0);
+  bottom: var(--below, 0);
+  width: 27rem;
+  border: 1px solid var(--line);
+}
+
+.is-wallpaper .detail {
+  width: 100%;
+}
+
+/* Clear of the menu bar and the Dock. */
+.is-wallpaper .hud {
+  inset: var(--above, 0) 0 var(--below, 0);
+}

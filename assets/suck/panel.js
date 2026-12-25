@@ -15,6 +15,19 @@ export const heading = (text) => make("h3", { className: "panel__heading" }, tex
 export const note = (text) => make("p", { className: "panel__note" }, text);
 export const row = (...parts) => make("div", { className: "buttons" }, ...parts);
 
+// Drawn again, a panel keeps the same button chosen, so keys and controllers don't have to start over.
+const PARTS = "a[href], button, input, textarea";
+const called = (part) => [part.tagName, part.type, part.getAttribute("aria-label"), part.ariaLabel, part.placeholder, part.closest("label")?.textContent, part.matches("button") && part.textContent].join(" ");
+export const focusPanel = (panel) => panel.querySelector(".panel__top .button--main:enabled")?.focus({ preventScroll: true });
+export const redraw = (panel, ...inside) => {
+  const had = document.activeElement, was = panel.contains(had) && had.matches(PARTS) && called(had), alike = () => [...panel.querySelectorAll(PARTS)].filter((part) => called(part) === was), place = was ? alike().indexOf(had) : 0;
+  panel.replaceChildren(...inside);
+  if (!was) return;
+  const next = alike();
+  (next[place] ?? next[0])?.focus({ preventScroll: true });
+  if (!panel.contains(document.activeElement)) focusPanel(panel);
+};
+
 // Runs in whole numbers, so a controller can move it one at a time.
 export const slider = (label, value, { low = 0, high = 1, start = low, step = 100, show = (n) => Math.round(n * 100), input, done }) => {
   const output = make("output", {}, String(show(value)));

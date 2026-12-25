@@ -8,18 +8,20 @@ const PAD = ["jump", "flop", "use", "tool", "fly", "dance", "second", "act", "ca
 const past = (value = 0) => (Math.abs(value) < 0.16 ? 0 : (value - Math.sign(value) * 0.16) / 0.84);
 
 export class Inputs {
-  constructor(canvas) {
+  // keys: what other keys do, for a game that needs different ones.
+  constructor(canvas, keys = {}) {
+    const names = { ...KEYS, ...keys };
     Object.assign(this, { canvas, on: false, move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, zoom: 0, speed: 1, lastLook: 0, down: new Map(), fresh: new Set(), keys: new Set(), stick: null, eye: null, padWas: [], usesTouch: false, usesPad: false });
 
     addEventListener("keydown", (event) => {
       if (!this.on || event.metaKey || (event.ctrlKey && event.code !== "ControlLeft") || event.target.matches?.("input, textarea")) return;
       if (MOVES[event.code]) this.keys.add(event.code);
-      else if (KEYS[event.code]) this.press(KEYS[event.code], event.code, event.repeat);
+      else if (names[event.code]) this.press(names[event.code], event.code, event.repeat);
       else return;
       this.usesTouch = this.usesPad = false;
       event.preventDefault();
     });
-    addEventListener("keyup", (event) => { this.keys.delete(event.code); if (KEYS[event.code]) this.release(KEYS[event.code], event.code); });
+    addEventListener("keyup", (event) => { this.keys.delete(event.code); if (names[event.code]) this.release(names[event.code], event.code); });
     addEventListener("blur", () => this.clear());
 
     canvas.addEventListener("contextmenu", (event) => event.preventDefault());
@@ -100,10 +102,12 @@ export class Inputs {
       if (mx || my || lx || ly || pad.buttons.some((b) => b.pressed)) { this.usesPad = true; this.usesTouch = false; }
       pad.buttons.forEach(({ pressed, value }, i) => {
         const now = pressed || value > 0.35, was = this.padWas[i];
-        if (PAD[i] && this.on) { if (now && !was) this.press(PAD[i], "pad"); else if (!now && was) this.release(PAD[i], "pad"); }
+        // The press that closed a menu isn't meant for the game any more.
+        if (PAD[i] && this.on) { if (now && !was && this.wasOn) this.press(PAD[i], "pad"); else if (!now && was) this.release(PAD[i], "pad"); }
         this.padWas[i] = now;
       });
     }
+    this.wasOn = this.on;
     this.move.x = this.on ? Math.max(-1, Math.min(1, x)) : 0;
     this.move.y = this.on ? Math.max(-1, Math.min(1, y)) : 0;
   }

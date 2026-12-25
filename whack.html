@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f4f4ef" media="(prefers-color-scheme: light)">
+    <title>whack / erokon</title>
+    <meta name="description" content="Moles live under a 3D keyboard. They come up wearing a key, and you hit that key. Made by Kon.">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="stylesheet" href="assets/site.css">
+    <link rel="stylesheet" href="assets/suck/suck.css">
+    <link rel="stylesheet" href="assets/whack/whack.css">
+    <link rel="modulepreload" href="assets/suck/lib/three.js">
+    <script src="assets/whack/whack.js" type="module"></script>
+  </head>
+  <body>
+    <main class="frame frame--full">
+      <header class="bar">
+        <span>[ ~/erokon/whack ]</span>
+        <a href="./">[ ← home ]</a>
+      </header>
+
+      <div class="stage stage--world" data-open="top-left">
+        <canvas tabindex="0" aria-label="A keyboard with moles under it. When one comes up wearing a key, hit that key on your keyboard, or tap it. You can also move with the arrow keys and hit with enter. Escape pauses."></canvas>
+
+        <div class="hud" hidden>
+          <div class="hud__score">
+            <p><b data-points>0</b> points <span data-row></span> <span data-best></span></p>
+            <div class="hud__heat" aria-hidden="true"></div>
+            <div class="hud__goal" aria-hidden="true"><b>☆</b><b>☆</b><b>☆</b></div>
+            <p class="hud__extra" data-extra></p>
+          </div>
+          <div class="hud__middle">
+            <p class="hud__clock" data-clock>60</p>
+            <div class="hud__boss" aria-hidden="true"></div>
+            <p class="hud__word" data-word aria-live="polite"></p>
+          </div>
+          <div class="hud__menu" role="group" aria-label="Menus">
+            <button class="button" type="button" data-light>lights</button>
+            <button class="button" type="button" data-sound aria-pressed="true">sound on</button>
+            <button class="button" type="button" data-pause>pause</button>
+          </div>
+          <p class="hud__side hud__side--left" data-left>0</p>
+          <p class="hud__side hud__side--right" data-right>0</p>
+          <button class="button hud__play" type="button" data-play>[ play → ]</button>
+          <p class="hud__big" aria-live="polite"></p>
+          <p class="hud__hint" role="status" hidden></p>
+        </div>
+
+        <div class="pops" aria-hidden="true"></div>
+        <div class="toasts" role="status"></div>
+        <div class="wipe" aria-hidden="true"></div>
+
+        <section class="sheet" data-over hidden inert></section>
+
+        <section class="panel" data-yours aria-label="Make it yours" hidden inert></section>
+
+        <section class="sheet" data-intro>
+          <h1 class="sheet__title">whack</h1>
+          <div class="detail">
+            <p class="detail__over">a new one</p>
+            <p class="detail__body">There are moles living in my keyboard. They come up with a key on their head, so hit that key before they’re gone. Leave the bombs alone.</p>
+            <div data-options></div>
+            <div class="buttons">
+              <button class="button button--main" type="button" data-go disabled>[ get them → ]</button>
+              <button class="button" type="button" data-tour>[ the tour ]</button>
+              <button class="button" type="button" data-make>[ make it yours ]</button>
+              <button class="button" type="button" data-badges>[ badges ]</button>
+            </div>
+            <p class="message" role="status" data-message>Loading…</p>
+          </div>
+        </section>
+
+        <div class="mark" aria-hidden="true"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></div>
+      </div>
+
+      <footer class="bar bar--end">
+        <span>made by kon</span>
+        <button type="button" data-full>[ full screen ]</button>
+      </footer>
+    </main>
+  </body>
+</html>

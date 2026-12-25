@@ -203,14 +203,14 @@ button {
   flex: 1;
 }
 
-/* Six cells. Opening one slides the others shut. */
+/* Three rows of three around the mark. Opening one slides the others shut. */
 .cells {
   position: absolute;
   inset: 0;
   display: grid;
   overflow: hidden;
   grid-template-columns: 33.333% 33.334% 33.333%;
-  grid-template-rows: 50% 50%;
+  grid-template-rows: 33.333% 33.334% 33.333%;
   transition:
     grid-template-columns var(--glide),
     grid-template-rows var(--glide);
@@ -229,11 +229,15 @@ button {
 }
 
 .stage[data-open^="top"] .cells {
-  grid-template-rows: 100% 0%;
+  grid-template-rows: 100% 0% 0%;
+}
+
+.stage[data-open^="center"] .cells {
+  grid-template-rows: 0% 100% 0%;
 }
 
 .stage[data-open^="bottom"] .cells {
-  grid-template-rows: 0% 100%;
+  grid-template-rows: 0% 0% 100%;
 }
 
 .cell {
@@ -249,7 +253,7 @@ button {
   border-right: 1px solid var(--line);
 }
 
-.home .cell[data-slot^="top"] {
+.home .cell:is([data-slot^="top"], [data-slot^="center"]) {
   border-bottom: 1px solid var(--line);
 }
 
@@ -273,6 +277,10 @@ button {
 
 .cell[data-slot$="middle"] .cell__inner {
   align-items: center;
+}
+
+.cell[data-slot^="center"] .cell__inner {
+  justify-content: center;
 }
 
 .cell[data-slot^="bottom"] .cell__inner {
@@ -587,7 +595,7 @@ button.mark:active::after {
   transform: translate(-50%, -50%) scale(0.52);
 }
 
-.stage[data-open^="top"] .mark {
+.stage:is([data-open^="top"], [data-open^="center"]) .mark {
   top: calc(100% - var(--corner));
 }
 
@@ -603,11 +611,11 @@ button.mark:active::after {
   left: var(--corner);
 }
 
-.stage:is([data-open="top-left"], [data-open="top-middle"]) .mark {
+.stage:is([data-open="top-left"], [data-open="top-middle"], [data-open="center-left"]) .mark {
   transform: translate(-100%, -100%);
 }
 
-.stage[data-open="top-right"] .mark {
+.stage:is([data-open="top-right"], [data-open="center-right"]) .mark {
   transform: translate(0, -100%);
 }
 
@@ -796,8 +804,8 @@ button.mark:active::after {
   }
 
   .mark {
-    width: min(68vw, 14rem);
-    height: 13rem;
+    width: min(48vw, 10.5rem);
+    height: 11rem;
   }
 
   .mark__bars {
@@ -860,6 +868,109 @@ button.mark:active::after {
   .sheet {
     justify-content: flex-start;
     padding: 1rem;
+  }
+}
+
+/* A phone on its side has hardly any height. Everything moves closer together, so the button
+   you need next is there without scrolling. */
+@media (max-height: 480px) {
+  :root {
+    --bar: 2.1rem;
+  }
+
+  body {
+    animation: none;
+  }
+
+  body:has(> .frame--full) {
+    padding: 0;
+  }
+
+  .frame--full {
+    height: 100vh;
+    height: 100dvh;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .cell.is-open .cell__title a,
+  .sheet__title {
+    font-size: 1.5rem;
+  }
+
+  .detail {
+    margin-top: 0.6rem;
+  }
+
+  .detail__over {
+    padding-bottom: 0.4rem;
+  }
+
+  .detail__body {
+    padding-block: 0.6rem;
+    font-size: 0.82rem;
+    line-height: 1.55;
+  }
+
+  .detail__aside {
+    padding-top: 0.5rem;
+  }
+
+  .detail .buttons {
+    margin-top: 0.75rem;
+  }
+
+  /* Small enough to leave the game above it alone. */
+  .home .mark {
+    width: 8rem;
+    height: 5.2rem;
+  }
+
+  .home .mark__bars {
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+
+  .home .mark::before,
+  .home .mark::after {
+    font-size: 0.45rem;
+    letter-spacing: 0;
+  }
+
+  .home .mark::before {
+    top: 0.35rem;
+    left: 0.4rem;
+  }
+
+  .home .mark::after {
+    right: 0.4rem;
+    bottom: 0.35rem;
+  }
+
+  .greeting {
+    max-height: calc(100% - 1.5rem);
+  }
+
+  .greeting__tab {
+    min-height: 2rem;
+  }
+
+  .greeting__body {
+    padding: 0.75rem 1rem;
+  }
+
+  .greeting h2 {
+    margin: 0.4rem 0 0.5rem;
+  }
+
+  .greeting__more {
+    padding-top: 0.6rem;
+    margin-top: 0.6rem !important;
+  }
+
+  .greeting__go {
+    position: sticky;
+    bottom: 0;
+    min-height: 2.75rem;
   }
 }
 

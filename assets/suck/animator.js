@@ -8,15 +8,21 @@ const lerpTurn = (out, at, source, from, amount) => {
 
 export class Animator {
   constructor(moves) {
-    this.moves = moves;
-    this.clips = Object.fromEntries(moves.list.map((clip) => [clip.name, { ...clip, length: clip.loop ? clip.frames / moves.fps : (clip.frames - 1) / moves.fps }]));
     this.playing = [];
     this.upper = null;
+    this.use(moves);
     this.pose = new Float32Array(moves.bones.length * 4);
     this.place = new Float32Array(3);
     this.extra = new Float32Array(moves.bones.length * 4);
     const arms = moves.bones.map((name) => /^(spine_0[23]|clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/.test(name));
     this.isUpper = arms;
+  }
+
+  // The same movements for a body that changed shape.
+  use(moves) {
+    this.moves = moves;
+    this.clips = Object.fromEntries(moves.list.map((clip) => [clip.name, { ...clip, length: clip.loop ? clip.frames / moves.fps : (clip.frames - 1) / moves.fps }]));
+    for (const entry of [...this.playing, this.upper]) if (entry) { entry.clip = this.clips[entry.clip.name]; entry.time = Math.min(entry.time, entry.clip.length); }
   }
 
   play(name, { fade = 0.22, speed = 1, from = 0, again = false, then = null } = {}) {

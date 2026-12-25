@@ -1,0 +1,645 @@
+/* What's in the slingshot, and the shape of whoever is in it. */
+.hud__tools,
+.hud__shapes {
+  max-width: calc(100% - 1.5rem);
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.hud__tools .button,
+.hud__shapes .button {
+  flex: 0 0 auto;
+}
+
+.hud__shapes {
+  position: absolute;
+  bottom: 3.55rem;
+  left: 50%;
+  display: flex;
+  transform: translateX(-50%);
+}
+
+.hud__shapes .button {
+  min-height: 2rem;
+  font-size: 0.64rem;
+}
+
+.hud__shapes .button + .button {
+  margin-left: -1px;
+}
+
+.hud.has-shapes .hud__hint {
+  bottom: 6.3rem;
+}
+
+@media (min-width: 761px) {
+  .stage--world:has(.panel:not([hidden])) .hud__hint {
+    bottom: 1rem;
+    left: calc((100% - min(27rem, 46%)) / 2);
+    max-width: calc((100% - min(27rem, 46%)) * 0.9);
+  }
+
+  .stage--world:has(.panel:not([hidden])) .hud__big {
+    left: calc((100% - min(27rem, 46%)) / 2);
+    max-width: calc((100% - min(27rem, 46%)) * 0.96);
+  }
+}
+
+/* Points, and how hard the shot is. */
+.hud__score {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0.3rem 0.6rem;
+  margin: 0;
+  background: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud__score b {
+  display: inline-block;
+  font-size: 1.15rem;
+}
+
+.hud__score span:not(:empty) {
+  margin-left: 0.6rem;
+  color: var(--ink-soft);
+}
+
+.hud__score.is-up b {
+  animation: points-up 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.hud__power {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 8.4rem;
+  padding: 0.3rem 0.6rem;
+  margin: 0;
+  background: var(--paper);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.hud__power::after {
+  display: block;
+  height: 5px;
+  margin-top: 0.3rem;
+  background: linear-gradient(90deg, var(--ink), #ff4a30);
+  clip-path: inset(0 calc(100% - var(--pull, 0) * 100%) 0 0);
+  content: "";
+}
+
+.hud__power.is-on {
+  opacity: 1;
+}
+
+/* Words that fly off whatever got hit. */
+.pops {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+}
+
+.pop span {
+  display: block;
+  width: max-content;
+  padding: 0.2rem 0.5rem;
+  background: var(--ink);
+  color: var(--paper);
+  translate: -50% -50%;
+  animation: pop-word 1700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pop--big span {
+  padding: 0.3rem 0.7rem;
+  font-size: 1.25rem;
+}
+
+@keyframes pop-word {
+  0% {
+    opacity: 0;
+    scale: 0.4;
+  }
+
+  12% {
+    opacity: 1;
+    scale: 1.12;
+  }
+
+  22%,
+  72% {
+    opacity: 1;
+    scale: 1;
+  }
+
+  100% {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+@keyframes points-up {
+  40% {
+    transform: translateY(-3px) scale(1.25);
+  }
+}
+
+/* Slow motion and replays. */
+.stage--world::before,
+.stage--world::after {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  left: 0;
+  height: 9%;
+  background: #000;
+  content: "";
+  pointer-events: none;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stage--world:not(.is-over)::before {
+  top: 0;
+  transform: translateY(-101%);
+}
+
+.stage--world.is-over::before {
+  height: auto;
+  background: none;
+}
+
+.stage--world::after {
+  bottom: 0;
+  transform: translateY(101%);
+}
+
+.stage--world:is(.is-film, .is-slow):not(.is-over)::before,
+.stage--world:is(.is-film, .is-slow)::after {
+  transform: none;
+}
+
+.stage--world.is-slow:not(.is-film)::before,
+.stage--world.is-slow:not(.is-film)::after {
+  height: 5%;
+}
+
+.film {
+  position: absolute;
+  z-index: 2;
+  bottom: 1rem;
+  left: 50%;
+  margin: 0;
+  color: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 300ms ease;
+}
+
+.film::before {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: #ff4a30;
+  content: "";
+  animation: blink 1s steps(2, jump-none) infinite;
+}
+
+.is-film .film {
+  opacity: 1;
+}
+
+@keyframes blink {
+  to {
+    opacity: 0.15;
+  }
+}
+
+/* Everything slides in and out. */
+.hud__menu,
+.hud__score,
+.hud__tools,
+.hud__shapes,
+.hud__hint {
+  transition:
+    translate 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms ease,
+    display 420ms allow-discrete;
+}
+
+:is(.hud__menu, .hud__score)[hidden],
+.is-film :is(.hud__menu, .hud__score) {
+  opacity: 0;
+  translate: 0 -120%;
+}
+
+:is(.hud__tools, .hud__shapes)[hidden],
+:is(.is-film, .is-slow) :is(.hud__tools, .hud__shapes, .hud__hint) {
+  opacity: 0;
+  translate: 0 140%;
+}
+
+.hud__hint[hidden] {
+  opacity: 0;
+  translate: 0 0.6rem;
+}
+
+.is-film .hud .button {
+  pointer-events: none;
+}
+
+.stage--world .panel {
+  transition:
+    translate 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    display 420ms allow-discrete;
+}
+
+.stage--world .panel[hidden] {
+  translate: 101% 0;
+}
+
+.stage--world [data-intro] {
+  transition:
+    translate 700ms cubic-bezier(0.7, 0, 0.2, 1),
+    display 700ms allow-discrete;
+}
+
+.stage--world [data-intro][hidden] {
+  translate: 0 -101%;
+}
+
+@starting-style {
+  .hud:not([hidden]) :is(.hud__menu, .hud__score) {
+    opacity: 0;
+    translate: 0 -120%;
+  }
+
+  :is(.hud__tools, .hud__shapes):not([hidden]) {
+    opacity: 0;
+    translate: 0 140%;
+  }
+
+  .hud__hint:not([hidden]) {
+    opacity: 0;
+    translate: 0 0.6rem;
+  }
+
+  .stage--world .panel:not([hidden]) {
+    translate: 101% 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .hud__score {
+    top: 3.6rem;
+  }
+
+  /* On a phone an open panel leaves little room, so the picture gets all of it. */
+  .stage--world:has(.panel:not([hidden])) :is(.hud__menu, .hud__score) {
+    opacity: 0;
+    pointer-events: none;
+    translate: 0 -260%;
+    visibility: hidden;
+  }
+
+  .hud .hud__menu .button {
+    padding-inline: 0.42rem;
+  }
+
+  .stage--world .panel[hidden] {
+    translate: 0 101%;
+  }
+
+  @starting-style {
+    .stage--world .panel:not([hidden]) {
+      translate: 0 101%;
+    }
+  }
+}
+
+@media (max-height: 480px) {
+  .stage--world:has(.panel:not([hidden])) .hud__menu {
+    visibility: hidden;
+  }
+}
+
+/* ---- playing together */
+.meet {
+  display: grid;
+  width: min(100%, 28rem);
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+.meet[hidden] {
+  display: none;
+}
+
+.meet .buttons {
+  margin-top: 0;
+}
+
+.detail .meet__note {
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
+
+.board {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: grid;
+  width: 12.5rem;
+  font-variant-numeric: tabular-nums;
+  gap: 0.4rem;
+}
+
+.board p,
+.board ol {
+  margin: 0;
+}
+
+.board__time,
+.board__lines p {
+  width: max-content;
+  max-width: 100%;
+  padding: 0.2rem 0.55rem;
+  background: var(--paper);
+}
+
+.board__list {
+  padding: 0;
+  background: var(--paper);
+  list-style: none;
+}
+
+.board__list li {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.16rem 0.55rem;
+  gap: 1rem;
+}
+
+.board__list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board__list .is-me {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.board__list .is-out {
+  opacity: 0.45;
+}
+
+.board__lines {
+  display: grid;
+  gap: 1px;
+}
+
+.board__lines p {
+  overflow: hidden;
+  font-size: 0.68rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: line-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes line-in {
+  from {
+    opacity: 0;
+    translate: -0.8rem 0;
+  }
+}
+
+.hud__big {
+  position: absolute;
+  top: 24%;
+  left: 50%;
+  width: max-content;
+  max-width: 92%;
+  margin: 0;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.hud__big span {
+  display: block;
+  padding: 0.05em 0.3em;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: clamp(2.2rem, 8vw, 5.5rem);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+  animation: big-word 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes big-word {
+  from {
+    opacity: 0;
+    scale: 1.6;
+  }
+}
+
+.hud__use {
+  position: absolute;
+  top: calc(50% + 1.6rem);
+  left: calc(50% + 4.5rem);
+  width: max-content;
+  max-width: min(18rem, 42%);
+  padding: 0.3rem 0.6rem;
+  margin: 0;
+  background: var(--paper);
+  transform: translateX(-50%);
+}
+
+.is-room .hud__cross[hidden] {
+  display: none;
+}
+
+/* Names over heads, and what they say. */
+.tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  width: max-content;
+  max-width: 15rem;
+  margin: 0;
+  justify-items: center;
+  line-height: 1.35;
+  text-align: center;
+  gap: 2px;
+}
+
+.tag b {
+  padding: 0.05rem 0.4rem;
+  background: rgba(16, 16, 16, 0.62);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+.tag b[hidden],
+.tag__words[hidden] {
+  display: none;
+}
+
+.tag__words {
+  padding: 0.25rem 0.55rem;
+  background: var(--paper);
+  color: var(--ink);
+  animation: line-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tag.is-far b {
+  font-size: 0.58rem;
+  opacity: 0.8;
+}
+
+.hud__say {
+  position: absolute;
+  z-index: 2;
+  bottom: 4.2rem;
+  left: 50%;
+  display: grid;
+  width: min(94%, 32rem);
+  padding: 0.6rem;
+  background: var(--paper);
+  pointer-events: auto;
+  transform: translateX(-50%);
+  gap: 0.5rem;
+}
+
+.hud__say[hidden] {
+  display: none;
+}
+
+.roll {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.roll li {
+  display: flex;
+  min-height: 2.6rem;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line-soft);
+  gap: 1rem;
+}
+
+[data-touch] .fingers--room {
+  grid-template-columns: repeat(3, 4.2rem);
+}
+
+.hud .fingers--room .button {
+  height: 3.6rem;
+  padding: 0;
+  background: rgba(16, 16, 16, 0.42);
+  color: #fff;
+}
+
+.hud .fingers--room .button:active {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.hud .fingers--room .fingers__pull {
+  height: 5rem;
+  font-size: 0.9rem;
+  grid-column: 1 / -1;
+}
+
+.hud .fingers--room .fingers__use {
+  grid-column: 1 / -1;
+}
+
+.hud .fingers--room .fingers__use:disabled {
+  visibility: hidden;
+}
+
+.is-room[data-touch] .has-shapes .fingers--room {
+  bottom: 6.4rem;
+}
+
+/* With fingers, hints go to the top, away from the buttons. */
+.is-room[data-touch] .hud:not(:has(~ .panel:not([hidden]))) .hud__hint {
+  top: 0.75rem;
+  bottom: auto;
+  max-width: min(24rem, 46%);
+}
+
+.stage--world.is-room .hud:has(.hud__say:not([hidden])) :is(.fingers, .hud__tools, .hud__shapes) {
+  visibility: hidden;
+}
+
+@media (max-width: 760px) {
+  .board {
+    top: 3.6rem;
+    width: 9.5rem;
+    font-size: 0.68rem;
+  }
+
+  .board__list li:nth-child(n + 6) {
+    display: none;
+  }
+
+  .stage--world:has(.panel:not([hidden])) .board {
+    visibility: hidden;
+  }
+
+  [data-touch] .fingers--room {
+    grid-template-columns: repeat(3, 3.7rem);
+  }
+
+  .is-room[data-touch] .hud:not(:has(~ .panel:not([hidden]))) .hud__hint {
+    top: 3.6rem;
+    right: 0.75rem;
+    left: auto;
+    width: auto;
+    max-width: calc(100% - 12rem);
+    font-size: 0.68rem;
+    text-align: left;
+    transform: none;
+  }
+}
+
+@media (max-height: 480px) {
+  .is-room .board__list li:nth-child(n + 4),
+  .is-room .board__lines p:nth-last-child(n + 3) {
+    display: none;
+  }
+
+  [data-touch] .fingers--room {
+    gap: 0.35rem;
+  }
+
+  .hud .fingers--room .button {
+    height: 2.7rem;
+  }
+
+  .hud .fingers--room .fingers__pull {
+    height: 3.6rem;
+  }
+}

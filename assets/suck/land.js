@@ -57,6 +57,32 @@ export const seaAt = (x, z, time) => {
   return WAVES.reduce((sum, [dx, dz, k, height, speed]) => sum + Math.sin((dx * x + dz * z) * k + time * speed) * height, 0) * (0.25 + calm);
 };
 
+// Everything in a model that's made of the same stuff, as one piece.
+const joined = (model) => {
+  const stuffs = new Map(), p = new THREE.Vector3(), turn = new THREE.Matrix3();
+  model.updateMatrixWorld(true);
+  model.traverse((mesh) => { if (!mesh.isMesh) return; if (!stuffs.has(mesh.material)) stuffs.set(mesh.material, []); stuffs.get(mesh.material).push(mesh); });
+  return [...stuffs].map(([material, meshes]) => {
+    const names = ["position", "normal", "uv", "uv1", "color"].filter((name) => meshes.every(({ geometry }) => geometry.attributes[name])), lists = Object.fromEntries(names.map((name) => [name, []])), index = [];
+    let from = 0;
+    for (const { geometry: { attributes, index: order }, matrixWorld } of meshes) {
+      turn.getNormalMatrix(matrixWorld);
+      for (const name of names) {
+        const list = attributes[name];
+        for (let i = 0; i < list.count; i += 1) {
+          if (name === "position") { p.fromBufferAttribute(list, i).applyMatrix4(matrixWorld); lists.position.push(p.x, p.y, p.z); } else if (name === "normal") { p.fromBufferAttribute(list, i).applyMatrix3(turn).normalize(); lists.normal.push(p.x, p.y, p.z); } else for (let k = 0; k < list.itemSize; k += 1) lists[name].push(list.getComponent(i, k));
+        }
+      }
+      for (let i = 0; i < (order ?? attributes.position).count; i += 1) index.push(from + (order ? order.getX(i) : i));
+      from += attributes.position.count;
+    }
+    const geometry = new THREE.BufferGeometry();
+    for (const name of names) geometry.setAttribute(name, new THREE.Float32BufferAttribute(lists[name], lists[name].length / from));
+    geometry.setIndex(index);
+    return [material, geometry];
+  });
+};
+
 export const buildLand = async (stage) => {
   const { scene } = stage;
   const pictures = {};
@@ -85,25 +111,33 @@ export const buildLand = async (stage) => {
     Object.assign(shader.uniforms, pictures, { map2: shared.map });
     shader.vertexShader = `varying vec3 place; varying vec3 up;\n${shader.vertexShader}`.replace("#include <begin_vertex>", "#include <begin_vertex>\nplace = position; up = normal;");
     shader.fragmentShader = `varying vec3 place; varying vec3 up; uniform sampler2D sand, grass, rock, paving, sandBumps, grassBumps, rockBumps, pavingBumps; vec4 mixing; float damp; ${MAP}
-      vec3 twice( sampler2D t, vec2 p ) { return mix( texture2D( t, p ).rgb, texture2D( t, p.yx * 0.27 + 0.4 ).rgb, 0.38 ); }
+      vec3 dx, dy;
+      vec3 one( sampler2D t, vec2 p, vec2 a, vec2 b, float k ) { return textureGrad( t, p * k, a * k, b * k ).rgb; }
+      vec3 twice( sampler2D t, vec2 p, vec2 a, vec2 b, float k ) { return mix( one( t, p, a, b, k ), textureGrad( t, p.yx * k * 0.27 + 0.4, a.yx * k * 0.27, b.yx * k * 0.27 ).rgb, 0.38 ); }
       vec2 cliff( vec3 p ) { vec3 n = abs( up ); return n.x > n.z ? p.zy : p.xy; }
       ${shader.fragmentShader}`
       .replace("#include <map_fragment>", `
+        dx = dFdx( place ); dy = dFdy( place );
         float big = texture2D( grass, place.xz * 0.011 ).g * 2.0, small = texture2D( sand, place.xz * 0.09 ).r;
         float green = factsAt( place.xz ).g; float steep = 1.0 - normalize( up ).y;
         float stone = smoothstep( 0.2, 0.3, steep + ( small - 0.5 ) * 0.12 ) * smoothstep( 0.4, 1.6, place.y );
         float paved = 1.0 - smoothstep( ${PLAZA}.0 - 0.08, ${PLAZA}.0 + 0.08, length( place.xz ) );
         float lawn = smoothstep( 0.3, 0.62, green + ( small - 0.5 ) * 0.5 ) * ( 1.0 - paved );
         stone *= 1.0 - paved; lawn *= 1.0 - stone; mixing = vec4( max( 0.0, 1.0 - lawn - stone - paved ), lawn, stone, paved );
-        vec3 base = twice( sand, place.xz * 0.24 ) * mixing.x * vec3( 1.5, 1.32, 1.08 );
-        base += twice( grass, place.xz * 0.4 ) * mixing.y * mix( vec3( 0.42, 0.62, 0.22 ), vec3( 0.78, 0.86, 0.36 ), clamp( big, 0.0, 1.0 ) );
-        base += mix( twice( rock, place.xz * 0.16 ), twice( rock, cliff( place ) * 0.16 ), smoothstep( 0.3, 0.6, steep ) ) * mixing.z;
-        base += texture2D( paving, place.xz * 0.3 ).rgb * mixing.w;
+        vec3 base = vec3( 0.0 );
+        if ( mixing.x > 0.004 ) base += twice( sand, place.xz, dx.xz, dy.xz, 0.24 ) * mixing.x * vec3( 1.5, 1.32, 1.08 );
+        if ( mixing.y > 0.004 ) base += twice( grass, place.xz, dx.xz, dy.xz, 0.4 ) * mixing.y * mix( vec3( 0.42, 0.62, 0.22 ), vec3( 0.78, 0.86, 0.36 ), clamp( big, 0.0, 1.0 ) );
+        if ( mixing.z > 0.004 ) base += mix( twice( rock, place.xz, dx.xz, dy.xz, 0.16 ), twice( rock, cliff( place ), cliff( dx ), cliff( dy ), 0.16 ), smoothstep( 0.3, 0.6, steep ) ) * mixing.z;
+        if ( mixing.w > 0.004 ) base += one( paving, place.xz, dx.xz, dy.xz, 0.3 ) * mixing.w;
         damp = ( 1.0 - smoothstep( 0.12, 0.5, place.y + ( small - 0.5 ) * 0.25 ) ) * mixing.x;
         diffuseColor.rgb = base * mix( 1.0, 0.48, damp );`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix( mix( 0.96, 0.72, mixing.w ), 0.32, damp );")
       .replace("#include <normal_fragment_maps>", `
-        vec3 b = ( texture2D( sandBumps, place.xz * 0.24 ).xyz * 2.0 - 1.0 ) * mixing.x * ( 1.0 - damp * 0.7 ) + ( texture2D( grassBumps, place.xz * 0.4 ).xyz * 2.0 - 1.0 ) * mixing.y + ( texture2D( rockBumps, mix( place.xz, cliff( place ), step( 0.45, steep ) ) * 0.16 ).xyz * 2.0 - 1.0 ) * mixing.z * 1.4 + ( texture2D( pavingBumps, place.xz * 0.3 ).xyz * 2.0 - 1.0 ) * mixing.w;
+        vec3 b = vec3( 0.0 );
+        if ( mixing.x > 0.004 ) b += ( one( sandBumps, place.xz, dx.xz, dy.xz, 0.24 ) * 2.0 - 1.0 ) * mixing.x * ( 1.0 - damp * 0.7 );
+        if ( mixing.y > 0.004 ) b += ( one( grassBumps, place.xz, dx.xz, dy.xz, 0.4 ) * 2.0 - 1.0 ) * mixing.y;
+        if ( mixing.z > 0.004 ) { bool wall = steep > 0.45; b += ( one( rockBumps, wall ? cliff( place ) : place.xz, wall ? cliff( dx ) : dx.xz, wall ? cliff( dy ) : dy.xz, 0.16 ) * 2.0 - 1.0 ) * mixing.z * 1.4; }
+        if ( mixing.w > 0.004 ) b += ( one( pavingBumps, place.xz, dx.xz, dy.xz, 0.3 ) * 2.0 - 1.0 ) * mixing.w;
         vec3 wn = normalize( up ); vec3 tx = normalize( cross( wn, vec3( 0.0, 0.0, 1.0 ) ) ) * -1.0; vec3 tz = normalize( cross( wn, tx ) );
         normal = normalize( ( viewMatrix * vec4( normalize( wn * max( b.z, 0.2 ) - tx * b.x - tz * b.y ), 0.0 ) ).xyz );`);
   };
@@ -218,8 +252,10 @@ export const buildLand = async (stage) => {
     material.customProgramCacheKey = () => `sway${amount}`;
     return material;
   };
-  const plant = async (name, spots, { size = [1, 1], sink = 0, swaying = 0, tilt = 0, shadow = true, level = false } = {}) => {
-    const model = await loadThing(name);
+  // Everything that grows stands in plots, so whatever is behind you or too far away to see isn't drawn. Far away, trees get by with fewer leaves.
+  const plots = [], NEAR = { low: 0, medium: 30, high: 50, ultra: 90 };
+  const plant = async (name, spots, { size = [1, 1], sink = 0, swaying = 0, tilt = 0, shadow = true, level = false, plot = 90, seen = 1e6, lighter = "" } = {}) => {
+    // Before anything loads, so it comes out the same for everyone.
     const places = spots.map(([x, z]) => {
       const scale = size[0] + random() * (size[1] - size[0]);
       const normal = new THREE.Vector3(groundAt(x - 1, z) - groundAt(x + 1, z), 2, groundAt(x, z - 1) - groundAt(x, z + 1)).normalize();
@@ -228,32 +264,43 @@ export const buildLand = async (stage) => {
       if (tilt) turn.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((random() - 0.5) * tilt, 0, (random() - 0.5) * tilt)));
       return { matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, groundAt(x, z) - sink * scale, z), turn, new THREE.Vector3(scale, scale, scale)), x, z, scale };
     });
-    model.updateMatrixWorld(true);
-    model.traverse((mesh) => {
-      if (!mesh.isMesh) return;
-      const many = new THREE.InstancedMesh(mesh.geometry, swaying ? sway(mesh.material, swaying) : mesh.material, places.length);
-      places.forEach(({ matrix }, i) => many.setMatrixAt(i, matrix.clone().multiply(mesh.matrixWorld)));
-      many.castShadow = shadow;
-      many.receiveShadow = true;
-      many.computeBoundingSphere();
-      many.userData.plant = name;
-      scene.add(many);
-    });
+    const [model, far] = await Promise.all([loadThing(name), lighter ? loadThing(lighter) : null]);
+    const groups = new Map();
+    for (const place of places) { const key = `${Math.floor(place.x / plot)} ${Math.floor(place.z / plot)}`; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(place); }
+    const fill = (from) => {
+      const meshes = joined(from).map(([material, geometry]) => [geometry, swaying ? sway(material, swaying) : material]);
+      return (group) => meshes.map(([geometry, material]) => {
+        const many = new THREE.InstancedMesh(geometry, material, group.length);
+        group.forEach(({ matrix }, i) => many.setMatrixAt(i, matrix));
+        many.matrixAutoUpdate = false;
+        many.castShadow = shadow;
+        many.receiveShadow = true;
+        many.computeBoundingSphere();
+        many.boundingSphere.radius += 0.6;
+        scene.add(many);
+        return many;
+      });
+    };
+    const near = fill(model), light = far && fill(far);
+    for (const group of groups.values()) {
+      const x = group.reduce((sum, one) => sum + one.x, 0) / group.length, z = group.reduce((sum, one) => sum + one.z, 0) / group.length;
+      plots.push({ x, z, r: Math.max(...group.map((one) => Math.hypot(one.x - x, one.z - z))), seen, near: near(group), far: light ? light(group) : [], close: false });
+    }
     return places;
   };
   const green = (x, z) => clear(x, z) && greenAt(x, z) > 0.7 && slopeAt(x, z) < 0.34;
   const groves = scatter(44, (x, z) => green(x, z) && cloudy(x * 0.02 + 2, z * 0.02 + 6) > -0.12, 5.5);
   const stones = scatter(34, (x, z) => clear(x, z) && groundAt(x, z) > 0.2, 3), boulders = scatter(26, (x, z) => clear(x, z) && groundAt(x, z) > -2.5 && groundAt(x, z) < 30, 4), mossy = scatter(22, (x, z) => green(x, z), 2.5);
   const jobs = [
-    plant(stage.level.trees === "far" ? "tree-far" : "tree", groves, { size: [1.5, 2.7], sink: 0.03, swaying: 0.009 }).then((all) => { for (const { x, z, scale } of all) solids.push({ kind: "post", x, z, y: groundAt(x, z), r: 0.17 * scale, h: 2 * scale }); }),
+    plant(stage.level.trees === "far" ? "tree-far" : "tree", groves, { size: [1.5, 2.7], sink: 0.03, swaying: 0.009, plot: 45, lighter: stage.level.trees === "far" ? "" : "tree-far" }).then((all) => { for (const { x, z, scale } of all) solids.push({ kind: "post", x, z, y: groundAt(x, z), r: 0.17 * scale, h: 2 * scale }); }),
     plant("quiver_tree_02", scatter(9, (x, z) => clear(x, z) && groundAt(x, z) > 7 && slopeAt(x, z) < 0.5, 5), { size: [0.9, 1.4], sink: 0.05 }).then((all) => { for (const { x, z, scale } of all) solids.push({ kind: "post", x, z, y: groundAt(x, z), r: 0.22 * scale, h: 2.4 * scale }); }),
     plant("namaqualand_boulder_03", stones, { size: [0.5, 1.5], sink: 0.2, tilt: 0.4, level: true }).then((all) => solids.push({ kind: "rocks", name: "namaqualand_boulder_03", all })),
     plant("namaqualand_boulder_05", boulders, { size: [0.7, 2.1], sink: 0.2, tilt: 0.3, level: true }).then((all) => solids.push({ kind: "rocks", name: "namaqualand_boulder_05", all })),
-    plant("rock_moss_set_01", mossy, { size: [0.6, 1.1], sink: 0.04, level: true }),
-    plant("shrub_03", scatter(70, green, 1.4), { size: [0.7, 1.3], swaying: 0.03 }),
-    plant("fern_02", scatter(110, (x, z) => green(x, z), 1), { size: [0.8, 1.6], swaying: 0.03, shadow: false }),
-    plant("flower_empodium", scatter(90, green, 0.8), { size: [0.9, 1.5], swaying: 0.05, shadow: false }),
-    plant("flower_gazania", scatter(90, green, 0.8), { size: [1, 1.7], swaying: 0.05, shadow: false }),
+    plant("rock_moss_set_01", mossy, { size: [0.6, 1.1], sink: 0.04, level: true, seen: 120 }),
+    plant("shrub_03", scatter(70, green, 1.4), { size: [0.7, 1.3], swaying: 0.03, plot: 55, seen: 110 }),
+    plant("fern_02", scatter(110, (x, z) => green(x, z), 1), { size: [0.8, 1.6], swaying: 0.03, shadow: false, plot: 55, seen: 75 }),
+    plant("flower_empodium", scatter(90, green, 0.8), { size: [0.9, 1.5], swaying: 0.05, shadow: false, plot: 55, seen: 45 }),
+    plant("flower_gazania", scatter(90, green, 0.8), { size: [1, 1.7], swaying: 0.05, shadow: false, plot: 55, seen: 50 }),
   ];
   await Promise.all(jobs);
 
@@ -265,6 +312,14 @@ export const buildLand = async (stage) => {
       shared.time.value += delta;
       shared.eye.value.copy(stage.camera.position);
       shared.feet.value.copy(feet);
+      const { x, z } = stage.camera.position, detail = NEAR[stage.quality] ?? 50;
+      for (const plot of plots) {
+        const away = Math.max(0, Math.hypot(plot.x - x, plot.z - z) - plot.r), shown = away < plot.seen;
+        // A little slack, so nothing flickers right on the line.
+        plot.close = away < detail + (plot.close ? 4 : 0);
+        for (const mesh of plot.near) mesh.visible = shown && (plot.close || !plot.far.length);
+        for (const mesh of plot.far) mesh.visible = shown && !plot.close;
+      }
       sea.position.set(Math.round(stage.camera.position.x / 4) * 4, 0, Math.round(stage.camera.position.z / 4) * 4);
     },
   };
