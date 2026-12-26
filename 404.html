@@ -16,24 +16,41 @@
     </script>
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="icon.png">
+    <link rel="manifest" href="erokon.webmanifest">
     <link rel="stylesheet" href="assets/site.css">
+    <script src="assets/first.js"></script>
+    <script src="assets/site.js" type="module"></script>
+    <script type="speculationrules">
+      {
+        "prerender": [{ "where": { "href_matches": ["./", "./suss", "./bulge", "./slap", "./squash"] }, "eagerness": "moderate" }],
+        "prefetch": [{ "where": { "href_matches": ["./suck", "./slingshot", "./whack"] }, "eagerness": "moderate" }]
+      }
+    </script>
   </head>
   <body>
     <main class="frame frame--full">
       <header class="bar">
-        <span>[ ~/erokon/??? ]</span>
-        <a href="./">[ ← home ]</a>
+        <a class="bar__home" href="./" aria-label="erokon, home">
+          <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span><span class="bar__where">[ ~/erokon</span><b class="bar__place">/??? ]</b></span>
+        </a>
       </header>
-      <div class="stage" data-open="top-left">
-        <section class="sheet">
+
+      <div class="stage" data-open="top-left" data-loading>
+        <section class="sheet" data-intro>
           <h1 class="sheet__title">nothing here</h1>
           <div class="detail">
+            <p class="detail__over">404</p>
             <p class="detail__body">I haven’t made anything at this address.</p>
-            <div class="buttons"><a class="button button--main" href="./">[ go home ]</a></div>
+            <div class="buttons buttons--end"><a class="button button--main" href="./">[ go home ]</a></div>
           </div>
         </section>
-        <div class="mark" aria-hidden="true"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></div>
+        <a class="mark" href="./" aria-label="Home" data-part="nothing"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></a>
       </div>
+
+      <footer class="bar bar--end">
+        <span>made by kon</span>
+      </footer>
     </main>
   </body>
 </html>

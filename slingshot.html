@@ -10,21 +10,40 @@
     <meta name="description" content="A big slingshot, with people, animals and things to shoot at each other, and rooms where friends and bots shoot back. Made by Kon.">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="icon.png">
+    <link rel="manifest" href="erokon.webmanifest">
     <link rel="stylesheet" href="assets/site.css">
     <link rel="stylesheet" href="assets/suck/suck.css">
     <link rel="stylesheet" href="assets/slingshot/slingshot.css">
+    <script src="assets/first.js"></script>
     <link rel="modulepreload" href="assets/suck/lib/three.js">
     <link rel="modulepreload" href="assets/suck/lib/rapier.js">
-    <script src="assets/slingshot/slingshot.js" type="module"></script>
+    <link rel="modulepreload" href="assets/slingshot/slingshot.js">
+    <script type="module">
+      import { load } from "./assets/loading.js";
+      load("assets/slingshot/slingshot.js");
+    </script>
+    <script type="speculationrules">
+      {
+        "prerender": [{ "where": { "href_matches": ["./", "./suss", "./bulge", "./slap", "./squash"] }, "eagerness": "moderate" }],
+        "prefetch": [{ "where": { "href_matches": ["./suck", "./slingshot", "./whack"] }, "eagerness": "moderate" }]
+      }
+    </script>
   </head>
   <body>
     <main class="frame frame--full">
       <header class="bar">
-        <span>[ ~/erokon/slingshot ]</span>
-        <a href="./">[ ← home ]</a>
+        <a class="bar__home" href="./" aria-label="erokon, home">
+          <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span><span class="bar__where">[ ~/erokon</span><b class="bar__place">/slingshot ]</b></span>
+        </a>
+        <nav class="pager" aria-label="Other games">
+          <a href="suck" data-turn="-1" aria-label="Previous game: suck">[ <i>←</i> <span>suck</span> ]</a>
+          <span>6/7</span>
+          <a href="whack" data-turn="1" aria-label="Next game: whack">[ <span>whack</span> <i>→</i> ]</a>
+        </nav>
       </header>
 
-      <div class="stage stage--world" data-open="top-left">
+      <div class="stage stage--world" data-open="top-left" data-loading data-weight="19.4">
         <canvas tabindex="0" aria-label="The slingshot. Aim with the arrow keys, hold space to pull back and let go to shoot. L changes what's in the slingshot, K changes their shape, E changes how they look and V shows the last shot again."></canvas>
 
         <div class="hud" hidden>
@@ -50,14 +69,9 @@
         <section class="sheet" data-intro>
           <h1 class="sheet__title">slingshot</h1>
           <div class="detail">
-            <p class="detail__over">a new one</p>
+            <p class="detail__over">game 6</p>
             <p class="detail__body">Pull the pouch back, aim and let go. Shoot stones, people, animals and things at each other, and change everything about how they look. Or run about with friends and bots, where everyone has their own slingshot.</p>
-            <p class="detail__aside">it’s a big one, about 23 MB the first time</p>
-            <div class="buttons" data-start>
-              <button class="button button--main" type="button" data-go disabled>[ let me shoot → ]</button>
-              <button class="button" type="button" data-bots disabled>[ play with bots ]</button>
-              <button class="button" type="button" data-friends disabled>[ play with friends ]</button>
-            </div>
+            <p class="detail__aside">it’s a big one, about 26 MB the first time</p>
             <form class="meet" data-meet hidden>
               <label class="field"><span class="field__label">my name</span><input class="input" name="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="anything you like"></label>
               <div class="buttons"><button class="button button--main" type="button" data-make>[ make a room → ]</button></div>
@@ -66,15 +80,23 @@
               <div class="buttons"><button class="button" type="button" data-back>[ ← back ]</button></div>
             </form>
             <p class="message" role="status" data-message>Loading…</p>
+            <div class="buttons buttons--end" data-start>
+              <button class="button button--main" type="button" data-go disabled>[ let me shoot <i>→</i> ]</button>
+              <button class="button" type="button" data-bots disabled>[ play with bots ]</button>
+              <button class="button" type="button" data-friends disabled>[ with friends ]</button>
+            </div>
           </div>
         </section>
 
-        <div class="mark" aria-hidden="true"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></div>
+        <a class="mark" href="./" aria-label="Home"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></a>
       </div>
 
       <footer class="bar bar--end">
         <span data-foot>made by kon</span>
-        <button type="button" data-full>[ full screen ]</button>
+        <span class="bar__side">
+          <button type="button" data-sound>[ sound on ]</button>
+          <button type="button" data-full>[ full screen ]</button>
+        </span>
       </footer>
     </main>
   </body>

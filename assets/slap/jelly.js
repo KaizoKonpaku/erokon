@@ -60,7 +60,7 @@ export class Jelly {
     canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
     canvas.addEventListener("webglcontextrestored", () => {
       if (!this.picture) return;
-      this.texture = null;
+      this.made = null;
       this.prepare();
       this.draw(performance.now());
     });
@@ -80,25 +80,33 @@ export class Jelly {
 
   prepare() {
     const { gl } = this;
+    // What the picture before this one needed.
+    if (this.made) {
+      gl.deleteBuffer(this.made.buffer);
+      gl.deleteTexture(this.made.texture);
+      gl.deleteProgram(this.made.program);
+    }
     const program = gl.createProgram();
+    const buffer = gl.createBuffer();
+    const texture = gl.createTexture();
+    this.made = { program, buffer, texture };
     for (const [type, code] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, code);
       gl.compileShader(shader);
       gl.attachShader(program, shader);
+      gl.deleteShader(shader);
     }
     gl.linkProgram(program);
     gl.useProgram(program);
 
     const corner = gl.getAttribLocation(program, "corner");
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(corner);
     gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
 
-    if (this.texture) gl.deleteTexture(this.texture);
-    this.texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.picture);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);

@@ -10,8 +10,14 @@
   border-bottom: 1px solid var(--line);
 }
 
+.tools__back {
+  min-width: 2.75rem;
+  margin-right: -0.5rem;
+  font-size: 1rem;
+}
+
 .tools__hint {
-  flex: 1 1 14rem;
+  flex: 1 1 12rem;
   margin: 0;
   font-size: clamp(1rem, 2vw, 1.3rem);
   font-weight: 700;
@@ -34,7 +40,7 @@
 }
 
 .tools__size input {
-  width: 10rem;
+  width: clamp(6rem, 9vw, 10rem);
   height: 2.75rem;
   margin: 0;
   appearance: none;
@@ -80,14 +86,6 @@
   color: var(--paper);
 }
 
-.message {
-  margin-top: 0.75rem !important;
-}
-
-.message:empty {
-  display: none;
-}
-
 .stage.is-over {
   outline: 4px solid var(--ink);
   outline-offset: -4px;
@@ -100,6 +98,26 @@
   padding: 0.75rem;
   overflow: hidden;
   background: var(--panel);
+  transition:
+    left var(--slide),
+    bottom var(--slide);
+}
+
+/* While the page says something, it only has the other half. Without a picture that's a sheet of
+   graph paper. The canvas takes over once it can bend it, with the same lines from paper.js. */
+.stage:has(> [data-intro]:not([hidden])) > .board {
+  left: var(--sheet);
+  padding: 0;
+  background:
+    linear-gradient(90deg, var(--line) 1px, transparent 0) -1px -1px / 96px 96px,
+    linear-gradient(var(--line) 1px, transparent 0) -1px -1px / 96px 96px,
+    linear-gradient(90deg, var(--line-soft) 1px, transparent 0) -1px -1px / 24px 24px,
+    linear-gradient(var(--line-soft) 1px, transparent 0) -1px -1px / 24px 24px,
+    var(--panel);
+}
+
+.board:not([data-live]) canvas {
+  visibility: hidden;
 }
 
 .board__fit {
@@ -147,24 +165,52 @@
   opacity: 1;
 }
 
+/* Squash has a hand in it: a thumb and four fingers that close with the press. */
+.ring i {
+  --open: calc(50% * (1 - var(--closed, 0)));
+  position: absolute;
+  top: calc(50% + var(--down) * var(--open));
+  left: calc(50% + var(--across) * var(--open));
+  width: 22%;
+  aspect-ratio: 1;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  translate: -50% -50%;
+  transition:
+    top 120ms ease-out,
+    left 120ms ease-out;
+}
+
+@media (max-width: 760px), (max-width: 1100px) and (orientation: portrait) {
+  .stage:has(> [data-intro]:not([hidden])) > .board {
+    bottom: var(--above-sheet, var(--sheet-high));
+    left: 0;
+  }
+}
+
 @media (max-width: 640px) {
   .tools {
-    gap: 0.25rem 1rem;
-    padding: 0.75rem;
+    gap: 0.5rem 0.75rem;
+    padding: 0.6rem 0.75rem;
   }
 
   .tools__hint {
     flex-basis: 100%;
+    font-size: 0.9rem;
   }
 
+  /* The name goes above its slider, so two of them fit next to each other. */
   .tools__size {
-    width: 100%;
+    flex: 1 1 7rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
     font-size: 0.65rem;
   }
 
   .tools__size input {
-    min-width: 0;
-    flex: 1;
+    width: 100%;
+    height: 2.4rem;
   }
 
   .tools .button {
@@ -177,27 +223,71 @@
   }
 }
 
-@media (max-height: 480px) {
-  .tools {
-    min-height: 0;
-    gap: 0.25rem 1rem;
-    padding: 0.4rem 0.75rem;
+@media (max-width: 360px) {
+  .tools__hint {
+    font-size: 0.8rem;
+    letter-spacing: 0;
   }
 
-  .tools__hint {
-    flex-basis: 10rem;
-    font-size: 0.85rem;
+  .tools .buttons {
+    gap: 0.35rem;
   }
 
   .tools .button {
-    min-height: 2.4rem;
-    padding-inline: 0.6rem;
+    padding-inline: 0.35rem;
+    font-size: 0.6rem;
+  }
+}
+
+/* On a phone held sideways the tools go next to the picture. */
+@media (max-height: 480px) and (min-width: 540px) {
+  .frame:has(> .tools:not([hidden])) {
+    display: grid;
+    grid-template: var(--bar) minmax(0, 1fr) var(--bar) / 14.5rem minmax(0, 1fr);
+  }
+
+  .frame > .bar {
+    grid-column: 1 / -1;
+  }
+
+  .tools {
+    min-height: 0;
+    flex-flow: column;
+    align-items: stretch;
+    gap: 0.4rem;
+    padding: 0.4rem 0.75rem;
+    overflow-y: auto;
+    border-right: 1px solid var(--line);
+    border-bottom: 0;
+  }
+
+  .tools__hint {
+    flex: none;
+    font-size: 0.8rem;
+  }
+
+  .tools__size {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.75rem;
     font-size: 0.65rem;
   }
 
   .tools__size input {
-    width: 7rem;
-    height: 2.4rem;
+    min-width: 0;
+    height: 2.2rem;
+    flex: 1;
+  }
+
+  .tools .buttons {
+    gap: 0.35rem;
+  }
+
+  .tools .button {
+    min-height: 2.4rem;
+    padding-inline: 0.5rem;
+    font-size: 0.6rem;
   }
 
   .board {

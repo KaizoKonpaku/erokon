@@ -24,6 +24,8 @@ export class Folk extends Actor {
   }
 
   say(text, seconds = 2.6) {
+    // Without any words it's only a sound.
+    if (typeof text === "number") { super.say(text); return; }
     this.words = { text, left: seconds };
     noise.talk(this.look?.voice ?? 0.5, Math.min(9, Math.ceil(text.length / 4)));
   }
@@ -67,12 +69,14 @@ export class Folk extends Actor {
     if (this.updateRagdoll(delta)) { this.pose(delta); person.live(delta, world.time); return; }
 
     this.left -= delta;
-    if (this.left <= 0) this.choose();
+    // Whoever has a job does that, and the others do whatever they like.
+    if (this.job) this.job.think(delta);
+    else if (this.left <= 0) this.choose();
     let want = 0;
     if (this.doing === "walk") {
       const dx = this.goal.x - this.at.x, dz = this.goal.z - this.at.z, gap = Math.hypot(dx, dz);
       if (gap < 0.7) this.left = 0;
-      want = this.runs ? 3.2 : 1.25;
+      want = this.job?.pace ?? (this.runs ? 3.2 : 1.25);
       const turn = Math.atan2(dx, dz);
       this.yaw += Math.atan2(Math.sin(turn - this.yaw), Math.cos(turn - this.yaw)) * Math.min(1, delta * 4);
       if (groundAt(this.at.x + Math.sin(this.yaw) * 1.5, this.at.z + Math.cos(this.yaw) * 1.5) < 0.2) this.left = 0;
@@ -90,12 +94,12 @@ export class Folk extends Actor {
     const pace = Math.hypot(this.at.x - before.x, this.at.z - before.z) / Math.max(0.001, delta);
     if (this.doing === "walk") {
       this.stuck = pace < want * 0.3 ? this.stuck + delta : 0;
-      if (this.stuck > 0.8) { this.left = 0; this.stuck = 0; }
+      if (this.stuck > 0.8) { this.left = 0; this.stuck = 0; this.job?.blocked(); }
       const { walk } = this.look, special = walk !== "walk" && !this.runs;
       this.animator.play(this.runs ? "jog" : walk, { speed: (this.runs ? want / 2.8 : want / Math.max(0.6, special ? this.player.speeds[walk] ?? 1 : 1.12)) / Math.sqrt(size) });
       if (far < 14) this.steps(delta, pace, 0.35);
     }
-    if (this.sea() - this.at.y > this.tall * 0.7) { this.speed.y = 2; this.animator.play("swim_idle"); if (this.doing !== "walk") this.choose(); }
+    if (this.sea() - this.at.y > this.tall * 0.7) { this.speed.y = 2; this.animator.play("swim_idle"); if (this.doing !== "walk" && !this.job) this.choose(); }
 
     // People far away move at half the pace, which nobody can tell from there.
     this.frame += 1;
@@ -138,6 +142,7 @@ export class Crowd {
 
   remove(one) {
     this.list.splice(this.list.indexOf(one), 1);
+    one.job?.leave();
     const { tank } = this.player.vacuum, i = tank.findIndex((item) => item.person === one);
     if (i >= 0) { tank.splice(i, 1); this.player.vacuum.fillShelf(); }
     one.leave();

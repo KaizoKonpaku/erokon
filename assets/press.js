@@ -5,17 +5,20 @@ import { reducedMotion } from "./site.js";
 import { Warp } from "./warp.js";
 
 const find = (selector) => document.querySelector(selector);
-const canvas = find("canvas");
+const canvas = find(".board canvas");
 const undoButton = find("[data-undo]");
 const resetButton = find("[data-reset]");
 
 const MOST_UNDOS = 50;
 const WOBBLE_MS = 900;
 
-// A grip is where the press started, where it is now and how big it is, or the two fingers of
-// a `pinch`. `shape` turns a grip into a press for the warp, given how far along it is: 0 is
-// untouched, 1 is all the way. Wobbles go a little past both ends. `stays` is asked when letting go.
-export const setUpPress = ({ game, reachMs = 800, shape, stays = () => true, pinch = false }) => {
+// A grip is where the press started, where it is now and how big it is, or the fingers of a
+// `pinch`. `shape` turns a grip into how the warp bends, given how far along it is: 0 is untouched,
+// 1 is all the way. Wobbles go a little past both ends, less so when it isn't very `springy`.
+// It also hears whether the press is still held. `stays` is asked when letting go.
+export const setUpPress = ({ game, reachMs = 800, springy = 1, shape, stays: asked = () => true, pinch = false, tugs = 0 }) => {
+  // Paper that's only there to try it on always springs back.
+  const stays = () => !board.demo && asked();
   let warp = null;
   let name = "picture";
   let type = "image/png";
@@ -36,12 +39,13 @@ export const setUpPress = ({ game, reachMs = 800, shape, stays = () => true, pin
     syncButtons();
   };
 
-  const apply = (along) => warp.press(shape(live.grip, along));
+  const apply = (along) => warp.bend(shape(live.grip, along, live.releasedAt === null));
 
   const finish = () => {
     if (!live) return;
     cancelAnimationFrame(frame);
     const keep = live.releasedAt === null ? stays() : live.end > 0;
+    live.releasedAt ??= 0;
     if (keep) {
       apply(live.end ?? live.along);
       remember(warp.settle());
@@ -59,12 +63,12 @@ export const setUpPress = ({ game, reachMs = 800, shape, stays = () => true, pin
       live.lastAt = now;
       // The hardest moment counts, since a pen or a trigger always eases off at the end.
       live.force = Math.min(1.15, Math.max(live.force, board.force));
-      // Two fingers show exactly how far to go, one press has to build up.
+      // Fingers show exactly how far to go, one press has to build up.
       if (board.pinch) live.along = 1;
       else live.along += (live.force - live.along) * (1 - Math.exp(-passed / reachMs));
       live.grip.x = board.x;
       live.grip.y = board.y;
-      live.grip.pinch = board.pinch && { ...board.pinch };
+      live.grip.pinch = board.pinch?.map((finger) => ({ ...finger }));
       apply(live.along);
       return;
     }
@@ -77,9 +81,9 @@ export const setUpPress = ({ game, reachMs = 800, shape, stays = () => true, pin
     const t = since / 1000;
     if (live.end > 0) {
       const catchUp = (live.end - live.along) * Math.exp(-14 * t);
-      apply(live.end - catchUp + 0.35 * live.end * Math.sin(26 * t) * Math.exp(-5 * t));
+      apply(live.end - catchUp + 0.35 * springy * live.end * Math.sin(26 * t) * Math.exp((-5 * t) / springy));
     } else {
-      apply(live.along * Math.cos(24 * t) * Math.exp(-5.5 * t));
+      apply(live.along * Math.cos(24 * t) * Math.exp((-5.5 * t) / springy));
     }
   };
 
@@ -135,6 +139,7 @@ export const setUpPress = ({ game, reachMs = 800, shape, stays = () => true, pin
     press,
     release,
     pinch,
+    tugs,
   });
 
   const undo = () => {
@@ -178,4 +183,5 @@ export const setUpPress = ({ game, reachMs = 800, shape, stays = () => true, pin
       0.92,
     );
   });
+  return board;
 };

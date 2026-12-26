@@ -131,7 +131,7 @@ export class Scene {
     if (this.bloom) Object.assign(this.bloom, { strength: look.bloom, threshold: look.from });
   }
 
-  resize() {
+  resize(smoothly = false) {
     const { clientWidth, clientHeight } = this.renderer.domElement.parentElement;
     const w = Math.max(1, clientWidth), h = Math.max(1, clientHeight), pixels = Math.min(devicePixelRatio, LEVELS[this.level].pixels);
     Object.assign(this, { w, h });
@@ -142,7 +142,7 @@ export class Scene {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.cover();
-    this.fit();
+    this.fit(this.range, smoothly);
   }
 
   get free() { return { w: Math.max(120, this.w - this.edges.left - this.edges.right), h: Math.max(120, this.h - this.edges.top - this.edges.bottom) }; }
@@ -164,7 +164,8 @@ export class Scene {
       for (const corner of corners) { spot.copy(corner).project(camera); l = Math.min(l, spot.x); r = Math.max(r, spot.x); b = Math.min(b, spot.y); t = Math.max(t, spot.y); }
       const high = far * Math.tan(degToRad(camera.fov / 2));
       look.x += ((l + r) / 2 - (left + right) / 2) * high * (w / h);
-      look.z -= (((b + t) / 2 - (top + bottom) / 2) * high) / Math.sin(up);
+      // In the middle, or as low as `range.low` says: 1 is all the way down.
+      look.z -= (lerp((b + t) / 2 - (top + bottom) / 2, b - bottom, range.low ?? 0) * high) / Math.sin(up);
       far = clamp(far * Math.max((r - l) / ((right - left) * 0.965), (t - b) / (top - bottom)), range.near ?? 9, 90);
     }
     this.goal = { look, at: look.clone().addScaledVector(way, far) };
@@ -252,7 +253,8 @@ export class Scene {
     // A picture stays where it is, so the camera does too.
     at.x += this.lean * (this.picture ? 0.12 : 0.5) + (this.calm.matches || this.picture ? 0 : Math.sin(this.clock * 0.37) * 0.12);
     look.x += this.lean * 0.16;
-    if (Math.abs(this.turn) > 0.001) { const x = at.x - look.x, z = at.z - look.z, c = Math.cos(this.turn), s = Math.sin(this.turn); at.x = look.x + x * c + z * s; at.z = look.z - x * s + z * c; }
+    // Round the middle of the keyboard, so it stays where it is in the picture.
+    if (Math.abs(this.turn) > 0.001) { const c = Math.cos(this.turn), s = Math.sin(this.turn); for (const spot of [at, look]) { const { x, z } = spot; spot.x = x * c + z * s; spot.z = z * c - x * s; } }
     if (this.intro < 1) {
       // Starts down between the keys and swings up to where you play from.
       const t = 1 - (1 - smooth(this.intro)) ** 1.6;

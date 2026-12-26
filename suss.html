@@ -7,20 +7,34 @@
     <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
     <meta name="theme-color" content="#f4f4ef" media="(prefers-color-scheme: light)">
     <title>suss / erokon</title>
-    <meta name="description" content="A picture guessing game by Kon, for one player or a group.">
+    <meta name="description" content="One thing on the board is suss. Spot it before the bots or your friends do. Made by Kon.">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="icon.png">
+    <link rel="manifest" href="erokon.webmanifest">
     <link rel="stylesheet" href="assets/site.css">
+    <link rel="stylesheet" href="assets/play/play.css">
     <link rel="stylesheet" href="assets/suss/suss.css">
-    <link rel="modulepreload" href="assets/controls.js">
-    <link rel="modulepreload" href="assets/site.js">
+    <script src="assets/first.js"></script>
     <script src="assets/suss/suss.js" type="module"></script>
+    <script type="speculationrules">
+      {
+        "prerender": [{ "where": { "href_matches": ["./", "./suss", "./bulge", "./slap", "./squash"] }, "eagerness": "moderate" }],
+        "prefetch": [{ "where": { "href_matches": ["./suck", "./slingshot", "./whack"] }, "eagerness": "moderate" }]
+      }
+    </script>
   </head>
   <body>
     <main class="frame frame--full">
       <header class="bar">
-        <span>[ ~/erokon/suss ]</span>
-        <a href="./">[ ← home ]</a>
+        <a class="bar__home" href="./" aria-label="erokon, home">
+          <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span><span class="bar__where">[ ~/erokon</span><b class="bar__place">/suss ]</b></span>
+        </a>
+        <nav class="pager" aria-label="Other games">
+          <a href="whack" data-turn="-1" aria-label="Previous game: whack">[ <i>←</i> <span>whack</span> ]</a>
+          <span>1/7</span>
+          <a href="bulge" data-turn="1" aria-label="Next game: bulge">[ <span>bulge</span> <i>→</i> ]</a>
+        </nav>
       </header>
 
       <div class="ask" data-playing hidden>
@@ -31,52 +45,77 @@
         <button class="button button--main" type="button" data-next hidden></button>
       </div>
 
-      <div class="stage">
+      <div class="stage" data-open="top-left">
         <img class="shown" data-playing alt="" draggable="false" hidden>
 
-        <form class="sheet" data-setup novalidate hidden>
-          <h1 class="sheet__title" tabindex="-1">who’s playing?</h1>
+        <form class="sheet" data-setup data-intro novalidate>
+          <h1 class="sheet__title">suss</h1>
           <div class="detail">
-            <p class="detail__over" data-about></p>
-            <div class="detail__body players">
-              <div class="players__count" role="group" aria-label="Number of players">
-                <button class="button" type="button" data-fewer aria-label="One player less">−</button>
-                <output data-count></output>
-                <button class="button" type="button" data-more aria-label="One player more">+</button>
+            <p class="detail__over">game 1</p>
+            <p class="detail__body" data-about>One thing on the board doesn’t belong. Spot it first and you get the most, but a wrong guess costs a point and a moment.</p>
+            <div class="field" data-ways hidden>
+              <span class="field__label">play</span>
+              <div class="chips" role="group" aria-label="what to play">
+                <button class="button" type="button" data-way="odd" aria-pressed="true">which one’s suss</button>
+                <button class="button" type="button" data-way="quiz" aria-pressed="false">my pictures</button>
               </div>
-              <ol class="players__names" data-names></ol>
             </div>
-            <p class="detail__aside" data-how></p>
-            <div class="buttons">
-              <a class="button" href="suss/edit" data-edit hidden>[ edit the game ]</a>
-              <button class="button button--main" type="submit">[ start → ]</button>
+            <div data-options></div>
+            <div data-toy hidden>
+              <div class="players" data-who hidden>
+                <div class="players__count" role="group" aria-label="Number of players">
+                  <button class="button" type="button" data-fewer aria-label="One player less">−</button>
+                  <output data-count></output>
+                  <button class="button" type="button" data-more aria-label="One player more">+</button>
+                </div>
+                <ol class="players__names" data-names></ol>
+                <p class="detail__aside" data-how></p>
+              </div>
+              <p class="message" role="status" data-note></p>
+            </div>
+            <div class="buttons buttons--end">
+              <button class="button button--main" type="button" data-match data-go>[ play <i>→</i> ]</button>
+              <button class="button" type="button" data-match data-friends>[ with friends ]</button>
+              <span class="quiz__buttons" data-toy hidden>
+                <button class="button button--main" type="submit" data-start disabled>[ start <i>→</i> ]</button>
+                <a class="button button--main" href="suss/edit" data-edit data-empty hidden>[ add pictures ]</a>
+                <a class="button" href="suss/edit" data-edit data-ready hidden>[ edit the game ]</a>
+              </span>
             </div>
           </div>
         </form>
 
-        <section class="sheet" data-message hidden>
+        <div class="demo" aria-hidden="true" hidden>
+          <p>is this one suss?</p>
+          <div class="demo__picture" data-odd="lean"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="demo__options"><span class="option">suss</span><span class="option">not suss</span></div>
+        </div>
+
+        <section class="sheet sheet--wide" data-message hidden>
           <h1 class="sheet__title" tabindex="-1"></h1>
           <div class="detail">
             <p class="detail__over"></p>
             <div class="detail__body"></div>
             <p class="detail__aside"></p>
-            <div class="buttons">
-              <a class="button" href="./">[ home ]</a>
-              <a class="button button--main" href="suss/edit" data-edit hidden>[ add pictures ]</a>
-              <button class="button" type="button" data-players hidden>[ change players ]</button>
-              <button class="button button--main" type="button" data-again hidden>[ play again ]</button>
+            <div class="buttons buttons--end">
+              <button class="button button--main" type="button" data-again>[ play again ]</button>
+              <button class="button" type="button" data-players>[ change players ]</button>
             </div>
           </div>
         </section>
 
-        <div class="mark" aria-hidden="true" hidden><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></div>
+        <a class="mark" href="./" aria-label="Home"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></a>
       </div>
 
       <div class="options" data-playing role="group" aria-label="Answers" hidden></div>
 
       <footer class="bar bar--end">
         <span data-progress>made by kon</span>
-        <span class="score" data-score></span>
+        <span class="bar__side">
+          <span class="score" data-score></span>
+          <button type="button" data-sound>[ sound on ]</button>
+          <button type="button" data-full>[ full screen ]</button>
+        </span>
       </footer>
     </main>
   </body>

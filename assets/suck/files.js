@@ -52,3 +52,15 @@ export const loadPicture = (path, { colour = true, repeat = 0 } = {}) =>
     }
     return texture;
   });
+
+// For pictures that arrive while somebody plays: unpacked beside the game, not in the middle of it.
+export const loadBigPicture = async (path, { colour = true } = {}) => {
+  const blob = await (await fetchWell(here(path))).blob();
+  const texture = new THREE.Texture(await createImageBitmap(blob, { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" }));
+  texture.flipY = false;
+  texture.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  texture.anisotropy = 8;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.needsUpdate = true;
+  return texture;
+};

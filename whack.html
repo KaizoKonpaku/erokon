@@ -10,21 +10,42 @@
     <meta name="description" content="Moles live under a 3D keyboard. They come up wearing a key, and you hit that key. Made by Kon.">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="icon.png">
+    <link rel="manifest" href="erokon.webmanifest">
     <link rel="stylesheet" href="assets/site.css">
     <link rel="stylesheet" href="assets/suck/suck.css">
     <link rel="stylesheet" href="assets/whack/whack.css">
+    <script src="assets/first.js"></script>
     <link rel="modulepreload" href="assets/suck/lib/three.js">
-    <script src="assets/whack/whack.js" type="module"></script>
+    <link rel="modulepreload" href="assets/whack/whack.js">
+    <script type="module">
+      import { load } from "./assets/loading.js";
+      load("assets/whack/whack.js");
+    </script>
+    <script type="speculationrules">
+      {
+        "prerender": [{ "where": { "href_matches": ["./", "./suss", "./bulge", "./slap", "./squash"] }, "eagerness": "moderate" }],
+        "prefetch": [{ "where": { "href_matches": ["./suck", "./slingshot", "./whack"] }, "eagerness": "moderate" }]
+      }
+    </script>
   </head>
   <body>
     <main class="frame frame--full">
       <header class="bar">
-        <span>[ ~/erokon/whack ]</span>
-        <a href="./">[ ← home ]</a>
+        <a class="bar__home" href="./" aria-label="erokon, home">
+          <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span><span class="bar__where">[ ~/erokon</span><b class="bar__place">/whack ]</b></span>
+        </a>
+        <nav class="pager" aria-label="Other games">
+          <a href="slingshot" data-turn="-1" aria-label="Previous game: slingshot">[ <i>←</i> <span>slingshot</span> ]</a>
+          <span>7/7</span>
+          <a href="suss" data-turn="1" aria-label="Next game: suss">[ <span>suss</span> <i>→</i> ]</a>
+        </nav>
       </header>
 
-      <div class="stage stage--world" data-open="top-left">
+      <div class="stage stage--world" data-open="top-left" data-loading data-weight="1.6">
         <canvas tabindex="0" aria-label="A keyboard with moles under it. When one comes up wearing a key, hit that key on your keyboard, or tap it. You can also move with the arrow keys and hit with enter. Escape pauses."></canvas>
+
+        <input class="typing" type="text" data-typing tabindex="-1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="enter" aria-label="Type the keys here">
 
         <div class="hud" hidden>
           <div class="hud__score">
@@ -43,8 +64,10 @@
             <button class="button" type="button" data-sound aria-pressed="true">sound on</button>
             <button class="button" type="button" data-pause>pause</button>
           </div>
+          <ol class="hud__room" data-crowd aria-label="everybody’s points" hidden></ol>
           <p class="hud__side hud__side--left" data-left>0</p>
           <p class="hud__side hud__side--right" data-right>0</p>
+          <button class="button hud__type" type="button" data-type hidden>[ show my keyboard ]</button>
           <button class="button hud__play" type="button" data-play>[ play → ]</button>
           <p class="hud__big" aria-live="polite"></p>
           <p class="hud__hint" role="status" hidden></p>
@@ -61,25 +84,29 @@
         <section class="sheet" data-intro>
           <h1 class="sheet__title">whack</h1>
           <div class="detail">
-            <p class="detail__over">a new one</p>
+            <p class="detail__over">game 7</p>
             <p class="detail__body">There are moles living in my keyboard. They come up with a key on their head, so hit that key before they’re gone. Leave the bombs alone.</p>
             <div data-options></div>
-            <div class="buttons">
-              <button class="button button--main" type="button" data-go disabled>[ get them → ]</button>
-              <button class="button" type="button" data-tour>[ the tour ]</button>
-              <button class="button" type="button" data-make>[ make it yours ]</button>
-              <button class="button" type="button" data-badges>[ badges ]</button>
-            </div>
             <p class="message" role="status" data-message>Loading…</p>
+            <div class="buttons buttons--end">
+              <button class="button button--main" type="button" data-go disabled>[ get them <i>→</i> ]</button>
+              <button class="button" type="button" data-friends disabled>[ with friends ]</button>
+              <button class="button" type="button" data-tour disabled>[ the tour ]</button>
+              <button class="button" type="button" data-make disabled>[ make it yours ]</button>
+              <button class="button" type="button" data-badges disabled>[ badges ]</button>
+            </div>
           </div>
         </section>
 
-        <div class="mark" aria-hidden="true"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></div>
+        <a class="mark" href="./" aria-label="Home"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></a>
       </div>
 
       <footer class="bar bar--end">
-        <span>made by kon</span>
-        <button type="button" data-full>[ full screen ]</button>
+        <span data-foot>made by kon</span>
+        <span class="bar__side">
+          <button type="button" data-sound>[ sound on ]</button>
+          <button type="button" data-full>[ full screen ]</button>
+        </span>
       </footer>
     </main>
   </body>

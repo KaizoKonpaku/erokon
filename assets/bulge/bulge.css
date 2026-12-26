@@ -1,0 +1,86 @@
+/* What bulge's games add to play.css. */
+
+/* ---- paper football */
+.score {
+  position: absolute;
+  top: 0.5rem;
+  left: 50%;
+  display: grid;
+  margin: 0;
+  gap: 0 0.3rem;
+  grid-template-columns: 1fr 1fr;
+  translate: -50% 0;
+  user-select: none;
+}
+
+.score b {
+  min-width: 2.6rem;
+  padding: 0 0.6rem;
+  background: var(--theirs);
+  color: #fff;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  text-align: center;
+}
+
+/* What's different for a while. */
+.score__twist {
+  padding: 0 0.5rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.7rem;
+  grid-column: 1 / -1;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.score__twist:empty {
+  display: none;
+}
+
+/* ---- don't pop it */
+.worth {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  margin: 0;
+  justify-items: center;
+  pointer-events: none;
+  translate: -50% -50%;
+  user-select: none;
+}
+
+.worth b {
+  font-size: clamp(2.6rem, min(13cqw, 13cqh), 6rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.worth small {
+  position: absolute;
+  top: 100%;
+  padding: 0.1rem 0.5rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.worth small:empty {
+  display: none;
+}
+
+.worth.is-popped b {
+  color: var(--paper);
+  animation: slam-in 320ms cubic-bezier(0.16, 1.4, 0.3, 1) both;
+}
+
+@keyframes slam-in {
+  from {
+    scale: 1.8;
+    opacity: 0;
+  }
+}

@@ -1,6 +1,6 @@
 // The island: its shape, the ground, grass, trees, rocks and the sea.
 import * as THREE from "./lib/three.js";
-import { loadPicture } from "./files.js";
+import { loadBigPicture, loadPicture } from "./files.js";
 import { loadThing } from "./models.js";
 
 export const SIZE = 384;
@@ -83,14 +83,18 @@ const joined = (model) => {
   });
 };
 
+// Everything the ground is painted with.
+const PAINTS = ["sand", "grass", "rock", "paving"].flatMap((name) => [{ key: name, file: `${name}-colour.webp`, colour: true }, { key: `${name}Bumps`, file: `${name}-bumps.webp`, colour: false }]);
+
 export const buildLand = async (stage) => {
   const { scene } = stage;
-  const pictures = {};
-  await Promise.all(["sand", "grass", "rock", "paving"].flatMap((name) => ["colour", "bumps"].map(async (kind) => {
-    const texture = await loadPicture(`ground/${name}-${kind}.webp`, { colour: kind === "colour", repeat: 1 });
-    pictures[`${name}${kind === "colour" ? "" : "Bumps"}`] = { value: texture };
-  })));
-  const ripples = await loadPicture("ground/ripples.webp", { colour: false, repeat: 1 });
+  // The ground starts out with small pictures, so nobody waits for the big ones.
+  const pictures = Object.fromEntries(PAINTS.map(({ key }) => [key, { value: null }])), ripples = { value: null };
+  const painted = Promise.all([
+    ...PAINTS.map(async ({ key, file, colour }) => { pictures[key].value = await loadPicture(`ground/small/${file}`, { colour, repeat: 1 }); }),
+    loadPicture("ground/ripples.webp", { colour: false, repeat: 1 }).then((texture) => { ripples.value = texture; }),
+  ]);
+  painted.catch(() => {});
 
   // Height and greenery, for the grass and the water.
   const facts = new Float32Array(N * N * 4);
@@ -149,7 +153,7 @@ export const buildLand = async (stage) => {
   // ---- the sea
   const water = new THREE.MeshPhysicalMaterial({ color: "#0b3f4c", roughness: 0.07, transparent: true, depthWrite: false, envMapIntensity: 1.1, specularIntensity: 1 });
   water.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { map2: shared.map, time: shared.time, ripples: { value: ripples } });
+    Object.assign(shader.uniforms, { map2: shared.map, time: shared.time, ripples });
     const waves = WAVES.map(([dx, dz, k, height, speed]) => `w = ( p.x * ${dx.toFixed(3)} + p.y * ${dz.toFixed(3)} ) * ${k.toFixed(3)} + time * ${speed.toFixed(3)}; h += vec3( cos( w ) * ${(k * height * dx).toFixed(5)}, sin( w ) * ${height.toFixed(4)}, cos( w ) * ${(k * height * dz).toFixed(5)} );`).join(" ");
     const SEA = `uniform float time; ${MAP} vec3 swell( vec2 p ) { vec3 h = vec3( 0.0 ); float w; ${waves} float deep = abs( p.x ) > ${SIZE / 2 - 1}.0 || abs( p.y ) > ${SIZE / 2 - 1}.0 ? 13.0 : max( 0.0, -factsAt( p ).r ); return h * ( 1.25 - exp( -deep * 0.45 ) ); }\n`;
     shader.vertexShader = `varying vec3 place; ${SEA}${shader.vertexShader}`.replace("#include <begin_vertex>", "vec3 transformed = position; vec4 spot = modelMatrix * vec4( position, 1.0 ); transformed.y += swell( spot.xz ).y; place = vec3( spot.x, transformed.y, spot.z );");
@@ -302,12 +306,27 @@ export const buildLand = async (stage) => {
     plant("flower_empodium", scatter(90, green, 0.8), { size: [0.9, 1.5], swaying: 0.05, shadow: false, plot: 55, seen: 45 }),
     plant("flower_gazania", scatter(90, green, 0.8), { size: [1, 1.7], swaying: 0.05, shadow: false, plot: 55, seen: 50 }),
   ];
-  await Promise.all(jobs);
+  await Promise.all([painted, ...jobs]);
 
   const setGrass = (count) => { tuft.instanceCount = count; };
   setGrass(stage.level.grass);
+  let sharp = null;
   return {
-    terrain, sea, solids, shared, setGrass, pictures,
+    terrain, sea, solids, shared, setGrass,
+    // The full pictures, where there's room for them. One at a time, so nothing stutters.
+    sharpen() {
+      if (sharp || !["high", "ultra"].includes(stage.quality) || navigator.connection?.saveData) return;
+      sharp = (async () => {
+        for (const { key, file, colour } of PAINTS) {
+          const texture = await loadBigPicture(`ground/${file}`, { colour }), small = pictures[key].value;
+          stage.renderer.initTexture(texture);
+          texture.image.close();
+          pictures[key].value = texture;
+          small.dispose();
+          await new Promise((done) => { setTimeout(done, 200); });
+        }
+      })().catch((problem) => console.warn("ground", problem));
+    },
     update(delta, feet) {
       shared.time.value += delta;
       shared.eye.value.copy(stage.camera.position);

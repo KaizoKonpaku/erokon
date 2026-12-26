@@ -1,18 +1,20 @@
 import { rumble, setControls } from "../controls.js";
-import "../site.js";
+import { playable } from "../loading.js";
+import { holdStill, onQuiet, setQuiet } from "../site.js";
 import * as THREE from "../suck/lib/three.js";
-import { button, choices, make, recall, remember } from "../suck/panel.js";
+import { button, choices, ending, make, recall, redraw, remember, toggle } from "../suck/panel.js";
 import { Board, bombGlow, CAP, polishCaps, REST, SETS } from "./board.js";
 import { Boss } from "./boss.js";
 import { Effects } from "./effects.js";
 import { Hammers } from "./hammer.js";
 import { clean, fromLink, keepLook, kept } from "./looks.js";
 import * as music from "./music.js";
-import { Guest, KINDS, Pal, polish, setPals } from "./pals.js";
+import { Guest, KINDS, Pal, polish, setPals, times } from "./pals.js";
 import { Places } from "./places.js";
 import { Scene } from "./scene.js";
 import * as sound from "./sounds.js";
 import { BADGES, LEVELS, WORDS, WORLDS } from "./tour.js";
+import { Typing } from "./typing.js";
 import { Workshop } from "./workshop.js";
 
 const V = THREE.Vector3;
@@ -31,6 +33,10 @@ const ABOUT = {
   minute: "Hit as many as you can before the time is up.", lives: "Three can get away, then it’s over.", words: "They come up as a word. Type it.", copy: "They show you some keys. Press the same ones.",
   boss: "He took my esc key. Get it back.", two: "Left half against right half, on one keyboard.", calm: "No clock and no lives. Stop when you’ve had enough.",
 };
+// The ones with friends, in a room.
+const WAYS = { first: "first one gets them", race: "same word, who’s first", team: "all together" };
+const ABOUT_WAYS = { first: "Everybody sees the same ones, and the quickest hit gets the points.", race: "Everybody gets the same word. Whoever types it first gets extra points.", team: "One number for all of you. Get as many as you can." };
+const RISES = ["pop", "jump", "spin", "peek", "slow"];
 const KEYS = { middle: "middle row", letters: "letters", numbers: "letters and numbers", everything: "everything" };
 const SPEEDS = {
   slow: { name: "slow", stay: [3, 1.7], gap: [1.35, 0.7], most: [2, 4], letter: [1.5, 1.05], soon: 0.2 },
@@ -40,7 +46,7 @@ const SPEEDS = {
 const LONG = { 30: "30 seconds", 60: "a minute", 120: "two minutes" };
 const HANDS = { left: "#ff4a30", right: "#2f6bff" };
 const TIPS = {
-  bomb: "Don’t hit the bomb.", tin: "The tin ones need two hits.", gold: "Gold! Quick!", ice: "Hit the blue one and everything slows down.", crew: touch ? "Tap the space bar, a lot!" : "Hammer the space bar!",
+  bomb: "Don’t hit the bomb.", tin: "The tin ones need two hits.", gold: "Gold! Quick!", ice: "Hit the blue one and everything slows down.", crew: "Hammer the space bar!",
   clock: "The clock gives you five more seconds.", heart: "That one gives you a life back.", bolt: "The purple one hits all the others.", strong: "The orange one makes your hammer huge.", runner: "The green ones run to another key.", mum: "",
 };
 // What the workshop can switch off.
@@ -51,8 +57,7 @@ const valid = (value, among, otherwise) => (Object.hasOwn(among, value) ? value 
 const saved = recall("whack-options", {});
 const options = { mode: valid(saved.mode, MODES, "minute"), keys: valid(saved.keys, KEYS, "letters"), speed: valid(saved.speed, SPEEDS, "normal"), long: valid(saved.long, LONG, "60") };
 const number = (value, otherwise) => (Number.isFinite(value) ? clamp(value, 0, 1) : otherwise), wishes = recall("whack-wishes", {});
-const prefs = { music: number(wishes.music, 0.45), loud: number(wishes.loud, 0.9), song: typeof wishes.song === "string" ? wishes.song : "auto", shake: number(wishes.shake, 1), size: ["auto", "full", "pocket"].includes(wishes.size) ? wishes.size : "auto", quality: ["auto", "light", "normal", "best"].includes(wishes.quality) ? wishes.quality : "auto", words: typeof wishes.words === "string" ? wishes.words : "", off: Array.isArray(wishes.off) ? wishes.off.filter((one) => Object.hasOwn(SOMEBODY, one)) : [] };
-const times = (row) => (row >= 25 ? 4 : row >= 12 ? 3 : row >= 5 ? 2 : 1);
+const prefs = { music: number(wishes.music, 0.45), loud: number(wishes.loud, 0.9), song: typeof wishes.song === "string" ? wishes.song : "auto", shake: number(wishes.shake, 1), size: wishes.size === "pocket" ? "pocket" : "full", type: wishes.type !== false, quality: ["auto", "light", "normal", "best"].includes(wishes.quality) ? wishes.quality : "auto", words: typeof wishes.words === "string" ? wishes.words : "", off: Array.isArray(wishes.off) ? wishes.off.filter((one) => Object.hasOwn(SOMEBODY, one)) : [] };
 const seconds = (value) => `${value.toFixed(2)} seconds`;
 const count = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
@@ -69,11 +74,15 @@ const guests = new Set();
 const dark = matchMedia("(prefers-color-scheme: dark)");
 board.onLand = () => { if (game.state !== "idle") sound.tap(0.5); };
 
-// Phones held upright get the small keyboard with the big keys, unless you'd rather have the other one.
+// Somebody else's screens. A room is only there while you're in one, and `mates` are the ones that came up on all of them.
+let room = null;
+const mates = new Map();
+
+// The whole keyboard, or the small one with big keys if you'd rather have that. In a room everybody has the whole one.
 const upright = () => area.clientWidth / Math.max(1, area.clientHeight) < 0.95;
 const pocket = () => board.size === "pocket";
 const fitBoard = () => {
-  const size = prefs.size !== "auto" ? prefs.size : touch && !wallpaper && upright() ? "pocket" : "full";
+  const size = room ? "full" : prefs.size;
   if (size === board.size) return;
   if (game.state === "on" || game.state === "count") pause();
   for (const guest of [...guests]) guest.finish(0);
@@ -126,10 +135,10 @@ const marker = (() => {
 // ---- the game
 const game = { state: "menu", wake: 0, sheet: "intro", tab: "", best: 0 };
 const newRound = (rules) => ({
-  rules, play: null, time: 0, left: rules?.long ?? 60, lives: 3, slow: 0, strong: 0, fever: 0, heat: { all: 0, left: 0, right: 0 }, points: { all: 0, left: 0, right: 0 }, row: { all: 0, left: 0, right: 0 }, wait: { all: 0.3, left: 0.3, right: 0.3 },
+  rules, room: Boolean(rules?.room), held: false, play: null, time: 0, left: rules?.long ?? 60, lives: 3, slow: 0, strong: 0, fever: 0, heat: { all: 0, left: 0, right: 0 }, points: { all: 0, left: 0, right: 0 }, row: { all: 0, left: 0, right: 0 }, wait: { all: 0.3, left: 0.3, right: 0.3 },
   hits: 0, away: 0, wrong: 0, bombs: 0, sawBombs: 0, longest: 0, fastest: Infinity, slowest: { time: 0, key: null }, sum: 0, crew: 13, last: null, ticked: 11, times: new Map(), words: 0, copied: 0, won: false, news: [],
 });
-const rulesNow = () => (level ? { size: null, health: 26, off: [], ...level.rules } : { mode: options.mode, keys: options.keys, speed: options.speed, long: options.mode === "boss" ? 90 : Number(options.long), mix: null, off: prefs.off, health: 44, size: null });
+const rulesNow = () => (room?.game ? { ...room.game.rules, long: Number(room.game.rules.long), room: true, mix: null, off: [], health: 0, size: null } : level ? { size: null, health: 26, off: [], ...level.rules } : { mode: options.mode, keys: options.keys, speed: options.speed, long: options.mode === "boss" ? 90 : Number(options.long), mix: null, off: prefs.off, health: 44, size: null });
 let round = newRound();
 let plans = [];
 const later = (wait, run) => plans.push({ wait, run });
@@ -139,8 +148,11 @@ const sides = () => (mode() === "two" ? ["left", "right"] : ["all"]);
 const sideOf = (key) => (mode() === "two" && game.state !== "idle" && game.state !== "menu" ? key.side : "all");
 // Somebody is always around, also while you're only looking at the menu.
 const resting = () => game.state === "idle" || game.state === "menu";
-const live = () => game.state === "on" || resting() || game.state === "yours";
-const timed = () => ["minute", "two", "words", "boss"].includes(mode());
+const live = () => (game.state === "on" && !round.held) || resting() || game.state === "yours";
+const timed = () => ["minute", "two", "words", "boss", "first", "team", "race"].includes(mode());
+const spelling = () => mode() === "words" || mode() === "race";
+// Everybody in the room has the same ones, except while they spell words.
+const shared = () => round.room && game.state === "on" && mode() !== "race";
 const seen = new Map();
 let hintLeft = 0;
 const say = (text, long = 2.6) => { hint.textContent = text; hint.hidden = !text; hintLeft = long; };
@@ -150,8 +162,9 @@ const bestSoFar = () => (level ? recall("whack-tour", {})[level.id]?.points : re
 
 // Time can run slower, or stop for a blink when something big lands.
 const flow = { now: 1, hold: 0, stop: 0, fast: 1, each: null };
-const slowMotion = (speed, hold) => { if (!calm.matches) Object.assign(flow, { now: speed, hold }); };
-const freeze = (time) => { if (!calm.matches && prefs.shake > 0) flow.stop = Math.max(flow.stop, time); };
+// Not in a room, where time is the same for everybody.
+const slowMotion = (speed, hold) => { if (!calm.matches && !round.room) Object.assign(flow, { now: speed, hold }); };
+const freeze = (time) => { if (!calm.matches && prefs.shake > 0 && !round.room) flow.stop = Math.max(flow.stop, time); };
 
 // ---- music
 const tune = () => {
@@ -180,24 +193,32 @@ const earn = (id) => {
   remember("whack-badges", [...has]);
   round.news.push(name);
   sound.badge();
-  const note = make("p", { className: "toast" }, make("b", {}, "■ "), name);
-  find(".toasts").append(note);
-  setTimeout(() => note.remove(), 3600);
+  toast(name);
 };
+const toast = (text) => { const note = make("p", { className: "toast" }, make("b", {}, "■ "), text); find(".toasts").append(note); setTimeout(() => note.remove(), 3600); };
 const total = () => ({ rounds: 0, hits: 0, points: 0, keys: {}, ...recall("whack-total", {}) });
 
 // ---- who comes up
 const sayAt = (guest, up = 1) => board.spot(guest.key, guest.key.cap.position.y + up);
 const invite = (key, kind, stay, more = {}) => {
-  const need = kind === "crew" ? 3 : 1, free = pals.filter(({ busy }) => !busy).slice(0, need);
+  const need = kind === "crew" ? 3 : 1, idle = () => pals.filter(({ busy }) => !busy);
+  // Whoever made the room said so, and whoever is still in the way has to go.
+  if (more.n) { key.resident?.finish(); const going = [...guests].sort((a, b) => (b.state === "out") - (a.state === "out")); while (going.length && idle().length < need) going.shift().finish(); }
+  const free = idle().slice(0, need);
   if (free.length < need || key.resident) return null;
+  if (shared() && !more.n) {
+    if (!room.host) return null;
+    const trip = kind === "runner" ? tripFrom(key) : [];
+    more = { ...more, trip, n: room.bring({ key, kind, stay, rise: more.rise ?? "pop", soon: more.soon ?? 0, trip }) };
+  }
   key.hop = null;
   const guest = new Guest(board, key, kind, free, stay, more), quietly = resting() || game.state === "yours";
   guest.counts = more.counts ?? true;
+  if (more.n) { Object.assign(guest, { n: more.n, trip: [...more.trip], coming: 0 }); mates.set(more.n, guest); }
   guest.cold = round.slow > 0;
   guest.onTaunt = () => { if (game.state === "on" && !guest.safe) sound.giggle(free[0].voice); };
   guest.onEscape = () => gotAway(guest);
-  guest.onHop = () => { const near = freeKeys(sideOf(guest.key)).filter((one) => { const far = Math.hypot(one.x - guest.key.x, one.z - guest.key.z); return far > 1.1 && far < 3.6; }); if (near.length && !quietly) sound.swish(); return near.length ? any(near) : null; };
+  guest.onHop = () => { if (guest.n) { const next = board.keys.get(guest.trip.shift()); if (next && !next.resident) { sound.swish(); return next; } return null; } const near = freeKeys(sideOf(guest.key)).filter((one) => { const far = Math.hypot(one.x - guest.key.x, one.z - guest.key.z); return far > 1.1 && far < 3.6; }); if (near.length && !quietly) sound.swish(); return near.length ? any(near) : null; };
   guest.onArrive = () => { if (!quietly) sound.tock(); effects.dust(board.spot(guest.key, 0.2), { count: 3, size: 0.5, strong: 0.4 }); };
   guest.onLaunch = () => { if (!quietly || performance.now() - busyAt < 1500) (guest.bye === "rocket" ? sound.launch : sound.deflate)(); };
   guest.onTrail = (_, at) => { if (Math.random() < 0.3) effects.dust(board.group.localToWorld(at.clone()), { count: 1, size: guest.bye === "rocket" ? 0.7 : 0.4, strong: 0.5, speed: 0.4, long: 0.4 }); };
@@ -220,7 +241,7 @@ const chancesAt = (p) => {
   for (const kind of off) { own[kind] = 0; if (kind === "clock") own.heart = 0; }
   if (round.slow > 0) own.ice = 0;
   if (round.strong > 0) own.strong = 0;
-  if (round.fever > 0) { own.bomb = 0; own.gold = (own.gold ?? 0) + 0.25; }
+  if (round.fever > 0 && !round.room) { own.bomb = 0; own.gold = (own.gold ?? 0) + 0.25; }
   return { mole: 1, ...own };
 };
 const pickKind = (p) => {
@@ -230,10 +251,20 @@ const pickKind = (p) => {
   return "mole";
 };
 const freeKeys = (side = "all") => {
-  const free = board.list.filter((key) => SETS[keysNow()](key) && !key.resident && key !== round.last && (side === "all" || key.side === side));
+  const soon = new Set([...guests].flatMap(({ trip = [] }) => trip)), free = board.list.filter((key) => SETS[keysNow()](key) && !key.resident && !soon.has(key.code) && key !== round.last && (side === "all" || key.side === side));
   // Not right in front of or behind another one, where they would hide each other.
   const clear = free.filter((key) => ![...guests].some((guest) => !guest.loose && Math.abs(guest.key.x - key.x) < 0.9 && Math.abs(guest.key.z - key.z) < 1.5));
   return clear.length ? clear : free;
+};
+// Where a green one is going to run to. In a room that has to be the same for everybody, so it's settled at the start.
+const tripFrom = (key) => {
+  const trip = [];
+  for (let from = key; trip.length < KINDS.runner.hops; from = trip.at(-1)) {
+    const near = freeKeys().filter((one) => { const far = Math.hypot(one.x - from.x, one.z - from.z); return one !== key && !trip.includes(one) && far > 1.1 && far < 3.6; });
+    if (!near.length) break;
+    trip.push(any(near));
+  }
+  return trip.map(({ code }) => code);
 };
 const howTheyRise = (p) => { const roll = Math.random(); return roll < 0.5 ? "pop" : roll < 0.68 ? "jump" : roll < 0.84 ? "spin" : p < 0.55 ? "peek" : "pop"; };
 const bringSomeone = (side, p, speed) => {
@@ -245,7 +276,7 @@ const bringSomeone = (side, p, speed) => {
 };
 
 const gotAway = (guest) => {
-  if (game.state !== "on" || guest.safe || guest.round !== round || !guest.counts) return;
+  if (game.state !== "on" || guest.safe || guest.round !== round || !guest.counts || round.room) return;
   round.away += 1;
   if (guest.kind !== "mole" && guest.kind !== "tin" && guest.kind !== "runner") return;
   breakRow(sideOf(guest.key));
@@ -262,7 +293,8 @@ const loseLife = (key) => {
   if (round.lives <= 0) end();
 };
 
-const addPoints = (points, side) => { round.points[side] = Math.max(0, round.points[side] + points); if (points > 0) bump(side === "all" ? "points" : side); show(); };
+// Gives back how much that really was, since nobody goes below nothing.
+const addPoints = (points, side) => { const before = round.points[side]; round.points[side] = Math.max(0, before + points); if (points > 0) bump(side === "all" ? "points" : side); show(); if (round.room) room?.points(round.points.all, round.row.all); return round.points[side] - before; };
 const breakRow = (side) => { round.row[side] = 0; round.heat[side] = Math.max(0, round.heat[side] - 0.15); };
 
 const wrong = (key) => {
@@ -292,7 +324,7 @@ const explode = (key, at) => {
 
 // The bar fills with every hit. Full means a few seconds where everything counts double.
 const heatUp = (side, much) => {
-  if (round.fever > 0 || mode() === "copy" || mode() === "words" && much < 0.02) return;
+  if (round.fever > 0 || mode() === "copy" || spelling() && much < 0.02) return;
   round.heat[side] = Math.min(1, round.heat[side] + much);
   if (round.heat[side] < 1) return;
   round.fever = 8;
@@ -309,7 +341,7 @@ const heatUp = (side, much) => {
 const corners = () => [1.6 - board.half, board.half - 1.6];
 
 let handed = "left";
-const paintFor = (side) => (side === "all" ? worn().paint : HANDS[side]);
+const paintFor = (side) => (round.room ? room?.me?.colour ?? worn().paint : side === "all" ? worn().paint : HANDS[side]);
 const strike = (key, x = key.x) => {
   if (!live()) return;
   const { play } = round, now = round, playing = game.state === "on";
@@ -325,6 +357,7 @@ const strike = (key, x = key.x) => {
   const guest = key.resident, open = Boolean(guest?.open), good = open && (!playing || !play?.allows || play.allows(guest, key));
   if (key.code === "Space" && x === key.x) x += key.wide * (from === "left" ? -0.26 : 0.26);
   if (good) { guest.held = true; guest.took ??= play?.took?.() ?? Math.max(0, guest.shown); }
+  if (shared()) { if (good) guest.claimed = true; room.swing({ key, x, guest: good ? guest : null }); }
   hammers.swing({ x, z: key.z, from, colour, big: size, height: () => key.cap.position.y + CAP - 0.02, land: (tool) => land({ key, guest, good, open, side, x, now, tool }) });
 };
 
@@ -334,15 +367,19 @@ const land = ({ key, guest, good, open, side, x, now, tool }) => {
   board.knock(key, (good ? 1 : 0.6) * (strong ? 2.2 : 1), x);
   sound.TOOLS[tool]();
   if (strong) { effects.ring(at, { size: 2.6, colour: "#ff9b2f" }); scene.shake(0.3); }
-  if (good && !guest.gone) struck(guest, { side, x, at, scoring, strong }); else {
+  if (good && guest.n && scoring) landed(guest, { side, x, at, strong }); else if (good && !guest.gone) struck(guest, { side, x, at, scoring, strong }); else {
     sound.tock();
     effects.dust(at, { count: 3, size: 0.45, strong: 0.35 });
     board.wave(key, "#8f8f99", 0.5);
     // Space is where thumbs rest, and hitting somebody twice is only being sure.
-    if (scoring && open && round.play?.refuse) round.play.refuse(key); else if (scoring && !guest && key.code !== "Space" && !strong) wrong(key);
+    if (scoring && open && round.play?.refuse) round.play.refuse(key); else if (scoring && !guest && key.code !== "Space" && !strong && !(round.room && (performance.now() - (key.taken ?? -1e9) < 700 || round.play?.done?.()))) wrong(key);
   }
   // A huge hammer also gets whoever is next to it.
-  if (strong) for (const other of [...guests]) if (other !== guest && other.open && !other.safe && other.key.code !== "Space" && Math.hypot(other.key.x - key.x, other.key.z - key.z) < 1.5) { other.held = true; other.took ??= other.shown; struck(other, { side, x: other.key.x, at: sayAt(other, CAP), scoring }); }
+  if (strong) for (const other of [...guests]) if (other !== guest && other.open && !other.safe && other.key.code !== "Space" && Math.hypot(other.key.x - key.x, other.key.z - key.z) < 1.5) {
+    other.held = true;
+    other.took ??= other.shown;
+    if (other.n) { other.claimed = true; room.swing({ key: other.key, x: other.key.x, guest: other }); landed(other, { side, x: other.key.x, at: sayAt(other, CAP) }); } else struck(other, { side, x: other.key.x, at: sayAt(other, CAP), scoring });
+  }
 };
 
 const goodbye = (guest, quick, row, strong) => {
@@ -353,53 +390,67 @@ const goodbye = (guest, quick, row, strong) => {
   return roll < 0.46 ? "bye" : roll < 0.66 ? "flat" : roll < 0.84 ? "screw" : roll < 0.93 ? "balloon" : "rocket";
 };
 
-// Somebody got hit, by you or by something you set off.
-const struck = (guest, { side, x, at, scoring, strong = false, chain = false }) => {
+// Somebody got hit: by you, by something you set off, or by somebody else in the room.
+const SPECIAL = new Set(["gold", "crew", "bolt"]);
+const struck = (guest, { side, x, at, scoring, strong = false, chain = false, by = null }) => {
   const { kind, rule, key } = guest, quick = guest.took < 0.55 && kind !== "crew" && kind !== "toe" && !chain, bye = goodbye(guest, quick, round.row[side], strong), last = guest.hit(x, bye);
   if (kind === "bomb") {
     guest.finish();
     key.hop = { y: 0.4, v: 12, spin: 9, nod: 7, wait: 0, a: 0, b: 0, times: 0, loud: true };
     explode(key, at);
-    if (!scoring) return;
+    if (by) effects.pop(by.name, at, { colour: by.colour });
+    if (scoring) award(guest, { side, at });
+    return;
+  }
+  if (!by) buzz(last ? 0.6 : 0.35);
+  effects.ring(at, { size: last ? 1.5 : 0.9, colour: by?.colour ?? rule.colour });
+  if (scoring) round.play?.struck?.(guest, last);
+  if (!last) {
+    if (kind === "tin") { sound.clang(); effects.burst(at, { count: 5, colour: "#dfe6f2", speed: 5 }); scene.shake(by ? 0.1 : 0.3); } else { sound.bonk(rule.hits - guest.left + 2); effects.burst(at, { count: 4 }); scene.shake(by ? 0.1 : 0.25); }
+    if (kind === "crew") effects.pop(String(guest.left), at);
+    board.wave(key, by?.colour ?? rule.colour, 0.9, x);
+    return;
+  }
+
+  const special = SPECIAL.has(kind);
+  freeze(special ? 0.055 : quick ? 0.03 : 0.018);
+  if (by) sound.tap(0.6); else sound.bonk(scoring ? round.row[side] : 2);
+  if (guest.pals.length) sound.squeak(guest.pals[0].voice);
+  if (bye === "screw") sound.spin();
+  scene.shake(by ? 0.12 : kind === "crew" ? 0.7 : 0.34);
+  effects.burst(at, { count: special ? 12 : 7, colour: kind === "ice" ? "#9fe6ff" : any(["#ffd23e", "#ffd23e", by?.colour ?? worn().paint]) });
+  effects.dust(at, { count: 4, size: 0.7, strong: 0.45 });
+  if (kind === "gold") { sound.coins(); effects.burst(at, { count: 12, colour: "#ffb800", up: 7, speed: 3 }); scene.flash(at.clone().setY(at.y + 1), 40, "#ffcf5a"); }
+  if (kind === "crew") { sound.coins(); effects.confetti(at, 50); board.scatter(key, 5); }
+  if (by) effects.pop(by.name, at, { colour: by.colour });
+  if (!guest.n) power(guest, { side, at, scoring });
+  const colours = ["#ffffff", "#ffe08a", "#ffae3d", "#ff5fb0"];
+  board.wave(key, KINDS[kind]?.skin ? rule.colour : by?.colour ?? colours[times(round.row[side]) - 1], KINDS[kind]?.skin ? 1.9 : 1, x);
+  if (scoring) award(guest, { side, at, quick, chain });
+};
+// What they do for whoever got them, or to everybody.
+const power = (guest, { side, at, scoring, also }) => {
+  const { kind, key } = guest;
+  if (kind === "ice") { sound.freeze(); if (game.state === "on") round.slow = 4.5; effects.burst(at, { count: 10, colour: "#d8f6ff", speed: 6 }); for (const other of guests) other.cold = true; }
+  if (kind === "bolt") lightning(guest, side, at, scoring, also);
+  if (kind === "mum" && (!round.room || room?.host)) later(0.12, () => bringBabies(key));
+  if (kind === "strong") { sound.grow(); if (scoring) round.strong = 7; }
+  if (kind === "clock" && (scoring || round.room)) { if (!round.room) round.left += 5; round.ticked = 11; sound.extra(); bump("clock"); }
+  if (kind === "heart" && scoring) { round.lives = Math.min(3, round.lives + 1); sound.extra(); bump("clock"); }
+};
+// What they are worth.
+const award = (guest, { side, at, quick = false, chain = false }) => {
+  const { kind, rule, key } = guest, special = SPECIAL.has(kind);
+  if (kind === "bomb") {
     breakRow(side);
     round.bombs += 1;
     if (round.bombs === 5) earn("boom");
     effects.pop("boom", at, { big: true, tone: "bad" });
-    addPoints(rule.points, side);
+    guest.gain = addPoints(rule.points, side);
     if (mode() === "lives") loseLife(key);
     if (mode() === "boss") { round.left = Math.max(1, round.left - 5); effects.pop("5 seconds less", at, { tone: "bad" }); }
     return;
   }
-  buzz(last ? 0.6 : 0.35);
-  effects.ring(at, { size: last ? 1.5 : 0.9, colour: rule.colour });
-  if (scoring) round.play?.struck?.(guest, last);
-  if (!last) {
-    if (kind === "tin") { sound.clang(); effects.burst(at, { count: 5, colour: "#dfe6f2", speed: 5 }); scene.shake(0.3); } else { sound.bonk(rule.hits - guest.left + 2); effects.burst(at, { count: 4 }); scene.shake(0.25); }
-    if (kind === "crew") effects.pop(String(guest.left), at);
-    board.wave(key, rule.colour, 0.9, x);
-    return;
-  }
-
-  const special = kind === "gold" || kind === "crew" || kind === "bolt";
-  freeze(special ? 0.055 : quick ? 0.03 : 0.018);
-  sound.bonk(scoring ? round.row[side] : 2);
-  if (guest.pals.length) sound.squeak(guest.pals[0].voice);
-  if (bye === "screw") sound.spin();
-  scene.shake(kind === "crew" ? 0.7 : 0.34);
-  effects.burst(at, { count: special ? 12 : 7, colour: kind === "ice" ? "#9fe6ff" : any(["#ffd23e", "#ffd23e", worn().paint]) });
-  effects.dust(at, { count: 4, size: 0.7, strong: 0.45 });
-  if (kind === "gold") { sound.coins(); effects.burst(at, { count: 12, colour: "#ffb800", up: 7, speed: 3 }); scene.flash(at.clone().setY(at.y + 1), 40, "#ffcf5a"); }
-  if (kind === "crew") { sound.coins(); effects.confetti(at, 50); board.scatter(key, 5); }
-  if (kind === "ice") { sound.freeze(); if (game.state === "on") round.slow = 4.5; effects.burst(at, { count: 10, colour: "#d8f6ff", speed: 6 }); for (const other of guests) other.cold = true; }
-  if (kind === "bolt") lightning(guest, side, at, scoring);
-  if (kind === "mum") later(0.12, () => bringBabies(key));
-  if (kind === "strong") { sound.grow(); if (scoring) round.strong = 7; }
-  const colours = ["#ffffff", "#ffe08a", "#ffae3d", "#ff5fb0"];
-  board.wave(key, KINDS[kind]?.skin ? rule.colour : colours[times(round.row[side]) - 1], KINDS[kind]?.skin ? 1.9 : 1, x);
-  if (!scoring) return;
-
-  if (kind === "clock") { round.left += 5; round.ticked = 11; sound.extra(); bump("clock"); }
-  if (kind === "heart") { round.lives = Math.min(3, round.lives + 1); sound.extra(); bump("clock"); }
   const before = times(round.row[side]), row = (round.row[side] += 1), now = times(row), much = now * (round.fever > 0 ? 2 : 1);
   round.longest = Math.max(round.longest, row);
   round.hits += 1;
@@ -408,30 +459,79 @@ const struck = (guest, { side, x, at, scoring, strong = false, chain = false }) 
     if (guest.took < round.fastest) round.fastest = guest.took;
     if (guest.took > round.slowest.time && kind !== "crew") round.slowest = { time: guest.took, key };
     if (key.wide === 1) round.times.set(key, round.times.has(key) ? (round.times.get(key) + guest.took) / 2 : guest.took);
-    if (guest.took < 0.3 && mode() !== "words") earn("quick");
+    if (guest.took < 0.3 && !spelling()) earn("quick");
   }
   const points = (rule.points + (quick ? 5 : 0)) * much;
   const words = { crew: `all three! +${points}`, gold: `gold! +${points}`, ice: "brrr", clock: "+5 seconds", heart: "+1 life", bolt: `zap! +${points}`, strong: "huge hammer!", mum: `+${points}` };
   effects.pop(words[kind] ?? (quick ? `quick! +${points}` : `+${points}`), at, { big: special || kind === "strong" || kind === "clock" || kind === "heart" });
   if (now > before) { sound.level(now); effects.pop(`everything ×${now}`, at, { big: true }); effects.ring(at, { size: 4.5, colour: "#ffd23e", long: 0.6 }); bump("row"); }
   heatUp(side, 0.034 + (quick ? 0.016 : 0) + (special ? 0.05 : 0));
-  addPoints(points, side);
+  guest.gain = addPoints(points, side);
   earn("first");
   if (row >= 10) earn("ten");
   if (row >= 30) earn("thirty");
   if (kind === "runner" && guest.hops === 0) earn("runner");
-  if (kind === "baby") { guest.family.hit += 1; if (guest.family.hit === 2) earn("family"); }
+  if (kind === "baby" && guest.family) { guest.family.hit += 1; if (guest.family.hit === 2) earn("family"); }
 };
-const lightning = (from, side, at, scoring) => {
+const lightning = (from, side, at, scoring, also) => {
   sound.zap();
   scene.flash(at.clone().setY(at.y + 1), 60, "#a98bff");
-  const others = [...guests].filter((guest) => guest !== from && guest.open && !guest.safe && guest.kind !== "toe");
+  const others = also ? also.map((n) => mates.get(n)).filter((guest) => guest && !guest.gone && guest.state !== "out") : [...guests].filter((guest) => guest !== from && guest.open && !guest.safe && guest.kind !== "toe");
   if (scoring && others.length >= 4) earn("storm");
   others.forEach((guest, i) => {
     guest.held = true;
     guest.took ??= guest.shown;
     later(0.06 + i * 0.05, () => { if (guest.gone) return; const spot = sayAt(guest, CAP); effects.zap(at, spot); guest.left = 1; struck(guest, { side: sideOf(guest.key), x: guest.key.x, at: spot, scoring: scoring && game.state === "on", chain: true }); });
   });
+};
+
+// ---- in a room. My own hits count right away, and are taken back if it turns out somebody was quicker.
+const landed = (guest, { side, x, at, strong }) => {
+  guest.landed = true;
+  // Their hammer got there first on this screen, so it's up to whoever made the room.
+  if (!guest.verdict && !guest.gone && guest.state !== "out") struck(guest, { side, x, at, scoring: true, strong });
+  if (guest.verdict) settle(guest);
+};
+const settle = (guest) => {
+  const { id, also } = guest.verdict, player = room?.players.get(id), mine = player && player === room.me, at = sayAt(guest, CAP);
+  if (!room || guest.settled) return;
+  guest.settled = true;
+  if (!mine) guest.key.taken = performance.now();
+  if (!guest.gone && guest.state !== "out") { guest.left = 1; struck(guest, { side: "all", x: guest.key.x, at, scoring: mine, by: mine ? null : player }); }
+  else if (mine && guest.gain === undefined) award(guest, { side: "all", at, quick: guest.took < 0.55 });
+  if (!mine && guest.claimed) takeBack(guest, player);
+  for (const n of also) { const other = mates.get(n); if (other?.claimed && !mine) takeBack(other, player); }
+  power(guest, { side: "all", at, scoring: mine, also });
+};
+const takeBack = (guest, player) => {
+  if (guest.gain !== undefined) {
+    if (guest.kind === "bomb") round.bombs -= 1; else { round.hits -= 1; round.row.all = Math.max(0, round.row.all - 1); }
+    addPoints(-guest.gain, "all");
+    guest.gain = undefined;
+  }
+  guest.claimed = false;
+  effects.pop(`${player?.name ?? "somebody"} was quicker`, sayAt(guest, 1.2), { colour: player?.colour });
+};
+// Somebody else's hammer. On every screen they get hit when they're equally old, so a slow line costs nobody anything.
+const swungBy = (player, { key: code, x, n, took }) => {
+  const key = board.keys.get(code), guest = mates.get(n);
+  if (!key || !shared() || document.hidden) return;
+  if (guest) guest.coming += 1;
+  const swing = () => {
+    const at = guest && !guest.gone && !guest.loose ? guest.key : key;
+    hammers.swing({
+      x: code === "Space" && Number.isFinite(x) ? x : at.x, z: at.z, from: at.hand, colour: player.colour, height: () => at.cap.position.y + CAP - 0.02,
+      land() {
+        board.push(at);
+        board.knock(at, 0.3);
+        if (guest) guest.coming -= 1;
+        if (guest && !guest.gone && !guest.loose && guest.state !== "out" && !guest.verdict && !(guest.claimed && !guest.landed)) struck(guest, { side: "all", x: at.x, at: sayAt(guest, CAP), scoring: false, by: player }); else sound.tap(0.35);
+        if (guest?.gone || guest?.state === "out") at.taken = performance.now();
+        if (guest?.verdict) settle(guest);
+      },
+    });
+  }, wait = guest?.open ? clamp(took - guest.shown, 0, 0.4) : 0;
+  if (wait > 0.01) later(wait, swing); else swing();
 };
 const bringBabies = (key) => {
   const near = board.list.filter((one) => one.wide === 1 && !one.resident && (resting() || SETS[keysNow()](one)) && Math.hypot(one.x - key.x, one.z - key.z) < 2.3 && one !== key), family = { hit: 0 };
@@ -440,9 +540,10 @@ const bringBabies = (key) => {
 
 // ---- the different ways to play. Each one says what happens in between.
 const crowdStep = (delta, p) => {
-  const speed = SPEEDS[round.rules.speed], pace = (round.slow > 0 ? 0.35 : 1) * (round.fever > 0 ? 1.7 : 1);
+  // The more people, the more of them.
+  const more = round.room ? room.players.size - 1 : 0, hot = round.fever > 0 && !round.room, speed = SPEEDS[round.rules.speed], pace = (round.slow > 0 ? 0.35 : 1) * (hot ? 1.7 : 1) * (1 + more * 0.4);
   for (const side of sides()) {
-    const here = [...guests].filter((guest) => !guest.loose && guest.state !== "out" && (side === "all" || guest.key.side === side)).length, most = Math.round(lerp(...speed.most, p) * (side === "all" ? 1 : 0.7)) + (round.fever > 0 ? 1 : 0);
+    const here = [...guests].filter((guest) => !guest.loose && guest.state !== "out" && (side === "all" || guest.key.side === side)).length, most = Math.round(lerp(...speed.most, p) * (side === "all" ? 1 : 0.7)) + (hot ? 1 : 0) + Math.round(more * 0.8);
     round.wait[side] -= delta * pace;
     if (round.wait[side] <= 0 && here < Math.max(1, most)) { bringSomeone(side, p, speed); round.wait[side] = lerp(...speed.gap, p) * (0.75 + Math.random() * 0.5) * (side === "all" ? 1 : 1.35); }
     // Never an empty board for long.
@@ -456,12 +557,59 @@ const wordList = () => {
   const fits = all.filter((word) => (!size || word.length >= size[0] && word.length <= size[1]) && [...word].every((letter) => board.byLegend(letter)) && (all === own || keysNow() !== "middle" || [...word].every((letter) => keys(board.byLegend(letter)))));
   return shuffled(fits.length ? fits : ["ask", "dash", "flag", "glad", "hall", "salad", "flash", "glass"]);
 };
+const drawWord = (word, at, lost = false) => {
+  const box = find("[data-word]");
+  box.replaceChildren(...[...word].map((letter, i) => make("span", { className: i < at ? "is-done" : i === at && !lost ? "is-next" : "" }, letter)));
+  box.classList.toggle("is-lost", lost);
+  box.style.setProperty("--long", word.length);
+};
 const PLAYS = {
+  first: () => ({ step(delta, p) { if (room?.host) crowdStep(delta, p); } }), team: () => PLAYS.first(),
+  // Everybody types the same word on their own keys, and the first one to finish takes it.
+  race: () => {
+    const list = room.host ? wordList() : [], since = () => performance.now() / 1000;
+    let n = 0, at = 0, i = 0, word = "", keys = [], here = [], begun = 0, before = 0;
+    const clear = () => { for (const guest of here) if (guest && !guest.gone && guest.state !== "out") guest.scare(); here = []; };
+    if (room.host) later(0.25, () => round.play?.ask());
+    return {
+      ask() { if (room?.game) room.nextWord(list[n++ % list.length]); },
+      step() { board.bar = word ? 1 - at / keys.length : 1; },
+      word(next) {
+        clear();
+        ({ i, word } = next);
+        keys = [...word].map((letter) => board.byLegend(letter)).filter(Boolean);
+        at = 0;
+        begun = before = since();
+        here = [...new Set(keys)].map((key, k) => { key.resident?.finish(); const guest = invite(key, "mole", 99, { rise: any(["pop", "jump"]), soon: k * 0.05, calm: true, counts: false }); if (guest) guest.left = keys.filter((one) => one === key).length; return guest; });
+        drawWord(word, at);
+      },
+      won(player) {
+        const mine = player && player === room.me, first = !mine && at < keys.length;
+        clear();
+        if (mine) { const bonus = [...word].length * 10 * times(round.row.all); sound.coins(); effects.pop(`${word}! +${bonus}`, board.spot({ x: 0, z: -0.5 }, 1), { big: true }); addPoints(bonus, "all"); round.words += 1; }
+        else { if (first) sound.nope(); effects.pop(player ? `${player.name} had it first` : "nobody got that one", board.spot({ x: 0, z: -0.5 }, 1), { big: true, colour: player?.colour }); if (first) drawWord(word, at, true); }
+        word = "";
+        keys = [];
+      },
+      took: () => since() - before,
+      done: () => !word || at === keys.length,
+      allows: (guest, key) => key === keys[at],
+      refuse: (key) => { sound.nope(); effects.pop("not yet", board.spot(key, 1.2), { tone: "bad" }); breakRow("all"); round.wrong += 1; addPoints(-5, "all"); },
+      struck(guest) {
+        if (guest.left > 0) { guest.took = undefined; addPoints(5, "all"); }
+        at += 1;
+        before = since();
+        drawWord(word, at);
+        room?.typed(at);
+        if (word && at === keys.length) room?.done(i, since() - begun);
+      },
+    };
+  },
   minute: () => ({ step: crowdStep }), two: () => ({ step: crowdStep }), lives: () => ({ step: crowdStep }), calm: () => ({ step: (delta) => crowdStep(delta, 0.4) }),
   words: () => {
     const list = wordList();
     let n = 0, at = 0, word = "", keys = [], here = [], left = 0, all = 1, since = 0, pause = 0.2;
-    const draw = (lost = false) => { find("[data-word]").replaceChildren(...[...word].map((letter, i) => make("span", { className: i < at ? "is-done" : i === at && !lost ? "is-next" : "" }, letter))); find("[data-word]").classList.toggle("is-lost", lost); find("[data-word]").style.setProperty("--long", word.length); };
+    const draw = (lost) => drawWord(word, at, lost);
     const next = () => {
       word = list[n++ % list.length];
       keys = [...word].map((letter) => board.byLegend(letter));
@@ -579,7 +727,7 @@ let rolling = 0;
 const show = () => {
   const how = mode(), two = how === "two", row = round.row.all;
   put("row", !two && row > 1 ? `${row} in a row${times(row) > 1 ? ` ×${times(row)}` : ""}` : "");
-  put("best", !two && game.best ? `best ${game.best}` : "");
+  put("best", !two && !round.room && game.best ? `best ${game.best}` : "");
   put("left", String(round.points.left));
   put("right", String(round.points.right));
   const lives = how === "lives" || how === "copy";
@@ -596,7 +744,31 @@ const tell = (more = {}) => {
   area.dataset.state = game.state;
   if (wallpaper && !hushed) window.webkit?.messageHandlers?.desk?.postMessage({ state: game.state, mine: JSON.stringify({ look, prefs, options, quiet: sound.isMuted() }), ...more });
 };
-const go = (state, more) => { game.state = state; tell(more); tune(); };
+const go = (state, more) => { game.state = state; if (state !== "count" && state !== "on") typing.close(); tell(more); tune(); if (room) drawRoom(); };
+
+// ---- typing on the phone's own keyboard
+const typing = new Typing({
+  field: find("[data-typing]"), frame: find(".frame"), change: () => showTyping(),
+  hit(letter) {
+    const key = letter === " " ? board.keys.get("Space") : board.byLegend(letter) ?? board.byLegend(letter.normalize("NFD")[0]);
+    awake();
+    if (!key || !isPlayable(key) || resting()) return;
+    lastTouch = performance.now();
+    marker.left = 0;
+    key.held = true;
+    setTimeout(() => { key.held = false; }, 90);
+    strike(key);
+  },
+});
+// A phone on its side has no room left for the game, but there the keys in the picture are as big as its own.
+const lying = () => (screen.orientation?.type ?? (Math.abs(window.orientation ?? 0) === 90 ? "landscape" : "portrait")).startsWith("landscape");
+const canType = () => touch && !wallpaper && (!lying() || Math.min(screen.width, screen.height) >= 600);
+const wantsTyping = () => prefs.type && canType();
+// Only for fingers. On a TV it would be in the way of the remote. In a room somebody else starts it, and then a phone may want one more tap before it shows its keyboard.
+const openTyping = () => { if (wantsTyping() && (performance.now() - lastTouch < 3000 || room && lastTouch > 0)) typing.open(); else typing.close(); };
+const showTyping = () => { find("[data-type]").hidden = !typing.on || typing.up || typing.real; };
+const turned = () => { if (!touch || typing.on === wantsTyping()) return; if (!room) pause(); else if (game.state === "on" || game.state === "count") openTyping(); };
+if (screen.orientation) screen.orientation.addEventListener("change", turned); else addEventListener("orientationchange", turned);
 
 // ---- what the camera sees
 const outer = { top: 0, bottom: 0 };
@@ -612,16 +784,20 @@ const range = () => {
   if (state === "yours") return { air, ...(VIEWS[size][game.tab] ?? VIEWS[size].keyboard) };
   if (state === "idle") return { x: [-w - 3.9, w + 3.9], z: [-3, 3.1] };
   if (state === "menu") return small ? { x: [-2.9, 2.9], z: [-3.2, 4.9], up: 35, side: 0.26, air } : { x: [-8, 8], z: [-3.2, 3.2], up: 41, side: 0.24, air: beside };
-  if (state === "over") return small ? { x: [-2.9, 2.9], z: [-3.2, 4.9], up: 42, side: -0.14, air } : { x: [-7.9, 7.9], z: [-3, 3.1], up: 52, side: -0.1, air: beside };
+  if (state === "over" || (state === "paused" && !over.hidden && !wallpaper)) return small ? { x: [-2.9, 2.9], z: [-3.2, 4.9], up: 42, side: -0.14, air } : { x: [-7.9, 7.9], z: [-3, 3.1], up: 52, side: -0.1, air: beside };
   const back = -d - 3, also = mode() === "boss" ? [new V(-2.4, 5, back), new V(2.4, 5, back), new V(0, 6.9, back)] : [], up = look.view + (small ? 13 : short() ? 9 : 0);
   // As close as it gets with every key you need still in the picture. Fingers need them even bigger.
   if (!touch && !upright() && !small) return { x: keysNow() === "everything" ? [-8.15, 8.15] : [-7.35, 6.05], z: [-2.9, 3.1], also };
   const all = board.list.filter((key) => SETS[keysNow()](key)), xs = all.map(({ x }) => x), zs = all.map(({ z }) => z);
-  return { x: [Math.min(...xs) - 0.7, Math.max(...xs) + 0.7], z: [Math.min(...zs) - 0.6, d - 0.05], up, also, air: short() ? [30, 6] : small ? [66, 22] : close ? [74, 40] : [66, 40] };
+  // Upright it sits low, close to the phone's own keyboard or to your thumbs.
+  return { x: [Math.min(...xs) - 0.7, Math.max(...xs) + 0.7], z: [Math.min(...zs) - 0.6, d - 0.05], up, also, low: narrow() && !small ? 0.75 : 0, air: small ? [66, 22] : narrow() ? [spelling() ? 104 : 66, 26] : short() ? [spelling() ? 48 : 30, 6] : [66, 40] };
 };
-// Panels take their part of the picture, and the keyboard moves to what is left.
+// Panels take their part of the picture, and the keyboard moves to what is left. On phones the bars
+// come and go together with the pages, which changes the size of the picture on the way there.
+let glides = 0;
 const frameIt = (smoothly = true) => {
-  const slim = narrow(), sheet = !intro.hidden ? intro : !over.hidden && game.state !== "paused" ? over : null, { edges } = scene;
+  if (smoothly) glides = performance.now() + 500;
+  const slim = narrow(), sheet = !intro.hidden ? intro : !over.hidden ? over : null, { edges } = scene;
   Object.assign(edges, { left: 0, right: 0, top: outer.top, bottom: outer.bottom });
   if (!wallpaper && sheet) { if (slim) edges.bottom = sheet.offsetHeight; else edges.left = sheet.offsetWidth; }
   if (!panel.hidden) { if (slim) edges.bottom = Math.max(edges.bottom, panel.offsetHeight); else edges.right = panel.offsetWidth; }
@@ -637,6 +813,7 @@ const clearAll = () => {
   shout("");
   say("");
   board.hideHeat();
+  mates.clear();
   for (const key of board.list) { key.held = false; key.rattle = 0; }
   Object.assign(flow, { now: 1, hold: 0, stop: 0 });
   scene.party = 0;
@@ -672,6 +849,7 @@ const cover = (run) => new Promise((done) => {
 let first = true;
 const start = async (which = null) => {
   sound.wake();
+  openTyping();
   const next = which && which.id ? which : null, moves = next && next.look.place !== places.name || level && !next;
   if (moves || wiping) { game.wake = 9; await wipe(() => { level = next; begin(); }); return; }
   level = next;
@@ -681,57 +859,71 @@ const begin = () => {
   clearAll();
   fitBoard();
   round = newRound(rulesNow());
-  game.best = bestSoFar();
-  rolling = 0;
+  // Whoever lost the line for a moment goes on where they were.
+  if (round.room) round.points.all = room.me?.points ?? 0;
+  game.best = round.room ? 0 : bestSoFar();
+  rolling = round.points.all;
   dress();
   hud.hidden = false;
-  Object.assign(hud.dataset, { mode: round.rules.mode, tour: level?.stars ? "yes" : "no" });
+  Object.assign(hud.dataset, { mode: round.rules.mode, tour: level?.stars ? "yes" : "no", room: round.room ? "yes" : "no" });
   intro.hidden = over.hidden = panel.hidden = true;
   over.inert = panel.inert = true;
-  document.activeElement?.blur?.();
-  canvas.focus({ preventScroll: true });
+  if (!typing.on) { document.activeElement?.blur?.(); canvas.focus({ preventScroll: true }); }
   go("count");
   frameIt(!first || wallpaper);
   show();
-  put("points", "0");
+  put("points", String(rolling));
   board.bar = 1;
   if (level?.stars) for (const [i, mark] of find(".hud__goal").querySelectorAll("b").entries()) { mark.style.left = `${(level.stars[i] / level.stars[2]) * 100}%`; mark.textContent = "☆"; }
   let wait = 0.5;
   if (first && !wallpaper && !level) { scene.sweep(); wait = 1.6; }
   first = false;
-  if (level) { shout(`${level.id}  ${level.name}`, "card"); say(level.note, 4.4); later(1.7, () => shout("")); wait = 2.1; } else say(mode() === "two" ? (pocket() ? "Top half against bottom half." : "Left hand side against right hand side.") : mode() === "words" ? "Type the word at the top." : mode() === "copy" ? "Watch who comes up." : mode() === "boss" ? "Hit whoever he throws at you." : touch ? "Tap the ones that come up." : "Hit the key they’re wearing.", wait + 2.6);
-  for (const n of [3, 2, 1]) {
-    const from = board.keys.get(pocket() ? { 3: "KeyT", 2: "KeyG", 1: "KeyB" }[n] : `Digit${n}`);
-    later(wait, () => { invite(from, "mole", 0.24, { counts: false, rise: "jump" }); shout(String(n)); sound.count(); board.wave(from, "#ff4a30", 1.2); });
-    wait += 0.62;
-  }
-  later(wait, () => { shout("whack!"); sound.count(true); board.wave(board.keys.get("KeyH"), "#ffd23e", 2); go("on"); round.play = PLAYS[round.rules.mode](); });
-  later(wait + 0.7, () => shout(""));
+  if (level) { shout(`${level.id}  ${level.name}`, "card"); say(level.note, 4.4); later(1.7, () => shout("")); wait = 2.1; } else say(round.room ? { first: "The quickest one gets them.", race: "Same word for everybody. Type it first.", team: "You’re all on the same side." }[mode()] : mode() === "two" ? (pocket() ? "Top half against bottom half." : "Left hand side against right hand side.") : mode() === "words" ? "Type the word at the top." : mode() === "copy" ? "Watch who comes up." : mode() === "boss" ? "Hit whoever he throws at you." : typing.on ? "Type the key they’re wearing." : !touch ? "Hit the key they’re wearing." : prefs.type && !canType() ? "Sideways there’s no room for your keyboard, so tap them." : "Tap the ones that come up.", wait + 2.6);
+  if (round.room) return;
+  for (const n of [3, 2, 1]) { later(wait, () => countOne(n)); wait += COUNT; }
+  later(wait, off);
+};
+const COUNT = 0.62;
+const countOne = (n) => {
+  const from = board.keys.get(pocket() ? { 3: "KeyT", 2: "KeyG", 1: "KeyB" }[n] : `Digit${n}`);
+  invite(from, "mole", 0.24, { counts: false, rise: "jump" });
+  shout(String(n));
+  sound.count();
+  board.wave(from, "#ff4a30", 1.2);
+};
+const off = () => {
+  shout("whack!");
+  sound.count(true);
+  board.wave(board.keys.get("KeyH"), "#ffd23e", 2);
+  go("on");
+  round.play = PLAYS[round.rules.mode]();
+  if (round.next) round.play.word?.(round.next);
+  later(0.7, () => shout(""));
+};
+// In a room everybody starts at the same moment, so there it goes by the clock and not by the picture.
+const countDown = () => {
+  if (!room?.game) return;
+  const left = room.startsIn, n = Math.ceil(left / COUNT);
+  if (left <= 0) { off(); return; }
+  if (n < (round.counted ?? 4)) { round.counted = n; countOne(n); }
 };
 
 const end = () => {
   if (game.state !== "on") return;
+  if (round.room) { endTogether(); return; }
   go("ending");
   const how = mode(), two = how === "two", won = round.won, points = (round.points.all += won ? Math.round(round.left) * 10 : 0), record = !two && points > 0 && points > game.best;
   if (how === "boss" && !won) boss.laugh();
   if (level) finishLevel(points, won); else if (record) remember("whack-best", { ...recall("whack-best", {}), [bestName()]: points });
-  const sum = total();
-  Object.assign(sum, { rounds: sum.rounds + 1, hits: sum.hits + round.hits, points: sum.points + points });
-  for (const [key, time] of round.times) sum.keys[key.code] = sum.keys[key.code] ? sum.keys[key.code] * 0.7 + time * 0.3 : time;
-  remember("whack-total", sum);
+  addUp(points);
   if (points >= 1000) earn("thousand");
   if (points >= 3000) earn("many");
   if (round.hits >= 20 && !round.wrong) earn("clean");
   if (round.sawBombs >= 5 && !round.bombs) earn("brave");
   if (how === "minute" && round.rules.long >= 60 && round.hits >= 20 && !round.away) earn("home");
   if (won) earn("boss");
-  sound.fizz(false);
   if (!won || how !== "boss") sound.finish();
-  music.push(0.4);
-  area.classList.remove("is-cold", "is-last", "is-hot");
-  Object.assign(round, { slow: 0, strong: 0, fever: 0 });
-  scene.party = 0;
-  for (const guest of guests) guest.scare();
+  wrapUp();
   shout(won ? "you got it back" : how === "lives" || how === "copy" ? "game over" : how === "calm" ? "enough" : how === "boss" ? "too late" : "time!");
   // Everybody comes up to celebrate, whoever won.
   later(0.9, () => {
@@ -740,6 +932,32 @@ const end = () => {
     if (record) { shout("new best"); for (const x of [...corners(), 0]) effects.confetti(board.group.localToWorld(new V(x, 0.6, 0)), 70); }
   });
   later(wallpaper ? 2.6 : 2.5, () => showResults(record));
+};
+const addUp = (points) => {
+  const sum = total();
+  Object.assign(sum, { rounds: sum.rounds + 1, hits: sum.hits + round.hits, points: sum.points + points });
+  for (const [key, time] of round.times) sum.keys[key.code] = sum.keys[key.code] ? sum.keys[key.code] * 0.7 + time * 0.3 : time;
+  remember("whack-total", sum);
+};
+const wrapUp = () => {
+  sound.fizz(false);
+  music.push(0.4);
+  area.classList.remove("is-cold", "is-last", "is-hot");
+  Object.assign(round, { slow: 0, strong: 0, fever: 0 });
+  scene.party = 0;
+  for (const guest of guests) guest.scare();
+};
+// The clock stops for everybody at once, but the last hits can still be on their way.
+const endTogether = () => {
+  const now = round;
+  go("ending");
+  addUp(round.points.all);
+  sound.finish();
+  wrapUp();
+  shout("time!");
+  if (room?.host) setTimeout(() => { if (round === now) room?.finish(); }, 700);
+  later(0.9, () => { shout(""); celebrate(); });
+  later(2.5, () => { now.seen = true; if (now.table) showPage("table"); });
 };
 const celebrate = () => {
   const spots = [];
@@ -761,8 +979,8 @@ const finishLevel = (points, won) => {
 const isOpen = (i) => i === 0 || (recall("whack-tour", {})[LEVELS[i - 1].id]?.stars ?? 0) > 0;
 
 // ---- pages at the side
-const fill = (sheet, title, ...parts) => { sheet.replaceChildren(make("h1", { className: "sheet__title", tabIndex: -1 }, title), make("div", { className: "detail" }, ...parts)); sheet.scrollTop = 0; };
-const over2 = (text) => make("p", { className: "detail__over" }, text), body = (text) => make("p", { className: "detail__body" }, text), aside = (text) => make("p", { className: "detail__aside" }, text), buttons = (...all) => make("div", { className: "buttons" }, ...all.filter(Boolean));
+const fill = (sheet, title, ...parts) => { page = ""; sheet.replaceChildren(make("h1", { className: "sheet__title", tabIndex: -1 }, title), make("div", { className: "detail" }, ...parts)); sheet.scrollTop = 0; };
+const over2 = (text) => make("p", { className: "detail__over" }, text), body = (text) => make("p", { className: "detail__body" }, text), aside = (text) => make("p", { className: "detail__aside" }, text);
 const showResults = (record) => {
   const how = mode(), two = how === "two", { left, right, all: points } = round.points, now = round;
   shout("");
@@ -784,7 +1002,7 @@ const showResults = (record) => {
     over2(two ? "time’s up" : record ? "that’s a new best" : game.best ? `your best is ${Math.max(game.best, points)}` : level ? `${level.id} ${level.world.name}` : "that’s it"), stars, level && !two ? make("p", { className: "sum" }, `${points} points`) : null, body(told),
     rows.length ? make("table", { className: "stats" }, make("tbody", {}, ...rows.map(([name, value]) => make("tr", {}, make("td", {}, name), make("td", {}, value))))) : null,
     round.news.length ? body(`New: ${round.news.join(", ")}.`) : null,
-    buttons(change, again, next ? button("[ next → ]", () => start(next), { main: true }) : null),
+    ending(again, change, next ? button("[ next → ]", () => start(next), { main: true }) : null),
     aside(goal || (round.times.size > 3 && !two ? "the keys show how quick you were, green is quick and red isn’t" : `${MODES[how]}, ${KEYS[keysNow()]}, ${SPEEDS[round.rules.speed].name}`)),
   );
   over.hidden = false;
@@ -814,7 +1032,7 @@ const showTour = () => {
       if (open && !stars) main ??= made;
       return made;
     })))),
-    buttons(button("[ ← back ]", back)),
+    ending(button("[ ← back ]", back)),
   );
   intro.hidden = panel.hidden = panel.inert = true;
   over.hidden = false;
@@ -828,7 +1046,7 @@ const showBadges = () => {
   const sum = total(), slow = Object.entries(sum.keys).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([code]) => board.keys.get(code)?.legend.toLowerCase()).filter(Boolean);
   fill(over, "badges",
     over2(`${has.size} of ${BADGES.length}`), body(sum.rounds ? `You played ${count(sum.rounds, "round")} and hit ${sum.hits} of them. That’s ${sum.points} points.${slow.length === 3 ? ` Your slowest keys are ${slow[0]}, ${slow[1]} and ${slow[2]}.` : ""}` : "You haven’t played yet, so there’s nothing here."),
-    make("ul", { className: "badges" }, ...BADGES.map(([id, name, how]) => make("li", { className: has.has(id) ? "is-on" : "" }, make("b", {}, `${has.has(id) ? "■" : "□"} ${name}`), make("span", {}, how)))), buttons(button("[ ← back ]", back)),
+    make("ul", { className: "badges" }, ...BADGES.map(([id, name, how]) => make("li", { className: has.has(id) ? "is-on" : "" }, make("b", {}, `${has.has(id) ? "■" : "□"} ${name}`), make("span", {}, how)))), ending(button("[ ← back ]", back)),
   );
   intro.hidden = true;
   if (Object.keys(sum.keys).length > 5) board.showHeat(new Map(Object.entries(sum.keys).map(([code, time]) => [board.keys.get(code), time]).filter(([key]) => key)));
@@ -836,7 +1054,103 @@ const showBadges = () => {
   frameIt();
 };
 
+// ---- friends. What it takes is only loaded when somebody wants it.
+let friends = null, joining = null, page = "";
+const cleanRules = (rules) => ({ mode: valid(rules.mode, WAYS, "first"), keys: valid(rules.keys, KEYS, "letters"), speed: valid(rules.speed, SPEEDS, "normal"), long: valid(String(rules.long), LONG, "60") });
+// What the room says, and what that means over here.
+const hears = {
+  cleanRules, tell: (text) => toast(text), swing: (...all) => swungBy(...all),
+  go() { if (!room) return; level = null; openTyping(); begin(); },
+  up({ n, key: code, kind, stay, rise, soon, trip }) {
+    const key = board.keys.get(code);
+    if (!round.room || document.hidden || game.state !== "on" && game.state !== "count" || !key || !isPlayable(key) || !Object.hasOwn(KINDS, kind) || (kind === "crew") !== (code === "Space") || !Number.isInteger(n)) return;
+    invite(key, kind, clamp(Number(stay) || 1, 0.1, 20), { n, soon: clamp(Number(soon) || 0, 0, 1), rise: RISES.includes(rise) ? rise : "pop", trip: (Array.isArray(trip) ? trip : []).filter((one) => board.keys.has(one)).slice(0, 3), counts: kind !== "baby" });
+  },
+  got({ n, id, also }) {
+    const guest = mates.get(n);
+    if (!guest || guest.verdict) return;
+    guest.verdict = { id, also: (Array.isArray(also) ? also : []).filter(Number.isInteger).slice(0, 12) };
+    for (const one of guest.verdict.also) { const other = mates.get(one); if (other && !other.verdict) Object.assign(other, { verdict: { id, also: [] }, settled: true }); }
+    // Whatever hammer is still on its way down settles it when it lands.
+    if (guest.coming > 0 || guest.claimed && !guest.landed) later(0.5, () => settle(guest)); else settle(guest);
+  },
+  others: (n) => [...guests].filter((guest) => guest.n && guest.n !== n && guest.open && !guest.safe).map((guest) => guest.n),
+  word(next) { round.letters = [...next.word].length; if (round.play?.word) round.play.word(next); else round.next = next; },
+  won: ({ player }) => round.play?.won?.(player),
+  needWord: () => round.play?.ask?.(),
+  // Everybody waits while whoever made the room looks at something else, or while I'm finding my way back.
+  hold(on) { round.held = on; shout(on ? "one moment" : "", "card"); },
+  over() { if (!room) return; round.table = true; if (game.state === "on") end(); else if (game.state !== "ending" || round.seen) showPage("table"); },
+  home() { if (room) showPage("lobby"); },
+  changed: () => drawRoom(),
+  closed(why) { if (!room) return; leaveRoom(); showPage("closed", why); },
+};
+const enter = async (code, name, says) => {
+  const next = (joining = friends.makeRoom(hears, { name, rules: cleanRules({ ...options, mode: recall("whack-way", "first") }), nearby: asked.has("nearby") }));
+  try { if (code) await next.join(code, says); else await next.make(); } catch (problem) { if (joining === next) joining = null; else return; throw problem; }
+  // They went back before it was ready.
+  if (joining !== next) { next.leave(); return; }
+  joining = null;
+  room = next;
+  history.replaceState(null, "", `${location.pathname}${location.search}#${room.code}`);
+  fitBoard();
+  if (room.game && room.left > 1) hears.go(); else showPage("lobby");
+};
+const leaveRoom = () => {
+  joining?.leave();
+  joining = null;
+  if (!room) return;
+  const old = room;
+  room = null;
+  round.held = false;
+  if (!old.closed) old.leave();
+  history.replaceState(null, "", location.pathname + location.search);
+  friends.empty(find("[data-crowd]"));
+  fitBoard();
+};
+const toldAbout = () => (spelling() ? (round.words ? `You were first ${round.words === 1 ? "once" : `${round.words} times`}.` : "Somebody else was always first.") : round.hits ? `You hit ${round.hits}${Number.isFinite(round.fastest) ? `, and your quickest took ${seconds(round.fastest)}` : ""}.` : "You didn’t hit any.");
+// A page about the room. Whenever somebody comes, goes or scores it's drawn again, and stays where it was.
+const showPage = (name, more, fresh = true) => {
+  const { title, parts, main } = name === "table" ? friends.table(room, { mode: mode(), told: toldAbout() }) : friends[name](name === "lobby" ? room : more);
+  if (!fresh) { redraw(over, make("h1", { className: "sheet__title", tabIndex: -1 }, title), make("div", { className: "detail" }, ...parts)); return; }
+  if (name === "table") { shout(""); board.groove = 0.6; if (round.times.size > 3) board.showHeat(round.times); go("over", { points: round.points.all }); } else {
+    if (level || game.state !== "menu") { level = null; clearAll(); round = newRound(); go("menu"); dress(); }
+  }
+  fill(over, title, ...parts);
+  page = name;
+  hud.hidden = intro.hidden = panel.hidden = panel.inert = true;
+  openSheet(over, main, name === "table" ? 750 : 120);
+  frameIt();
+};
+let drawing = false;
+const drawRoom = () => {
+  if (drawing) return;
+  drawing = true;
+  requestAnimationFrame(() => {
+    drawing = false;
+    if (!room) return;
+    friends.list(find("[data-crowd]"), room, mode(), round.letters);
+    if (!over.hidden && (page === "lobby" || page === "table")) showPage(page, null, false);
+  });
+};
+const meet = async (code = "") => {
+  if (!friends) {
+    const { Friends } = await import("./friends.js");
+    friends ??= new Friends({ ways: WAYS, about: ABOUT_WAYS, keys: KEYS, speeds: Object.fromEntries(Object.entries(SPEEDS).map(([name, speed]) => [name, speed.name])), longs: LONG }, { enter, start: () => { sound.wake(); room?.start(); }, leave: () => back(), lobby: () => showPage("lobby") });
+  }
+  showPage("meet", code);
+};
+// Nobody can stop the time in a room, so this is only a page next to a game that goes on.
+const stepOut = () => {
+  if (!over.hidden) { stepIn(); return; }
+  const stay = button("[ carry on → ]", stepIn, { main: true });
+  fill(over, "still going", over2(`room ${room.code}`), body("The others can’t wait, so the game goes on while you’re here."), pauseSwitches(), ending(button("[ leave the room ]", back), stay));
+  openSheet(over, stay, 120);
+};
+const stepIn = () => { over.hidden = over.inert = true; openTyping(); if (!typing.on) canvas.focus({ preventScroll: true }); };
+
 const back = () => {
+  leaveRoom();
   const leave = () => {
     level = null;
     clearAll();
@@ -857,30 +1171,37 @@ const back = () => {
 const pauseSwitches = () => {
   const loud = button("", () => { setQuiet(!sound.isMuted()); name(); }), name = () => { loud.textContent = sound.isMuted() ? "sound off" : "sound on"; loud.setAttribute("aria-pressed", String(!sound.isMuted())); };
   name();
-  return make("div", { className: "chips chips--pause" }, loud, button("lights", () => { nextLight(); game.wake = 0.6; }));
+  return make("div", { className: "chips chips--pause" }, loud, button("lights", () => { nextLight(); game.wake = 0.6; }), canType() && toggle("my keyboard", prefs.type, (value) => { setPrefs({ type: value }); fields.type.replaceWith(fields.type = typeField()); }));
 };
 let pausedFrom = null;
 const pause = () => {
-  if (game.state !== "on" && game.state !== "count") return;
+  if (room || game.state !== "on" && game.state !== "count") return;
   pausedFrom = game.state;
   sound.fizz(false);
   go("paused");
   music.muffle(true);
   const carryOn = button("[ carry on → ]", resume, { main: true }), here = level;
-  fill(over, "paused", over2(level ? `${level.id} ${level.name}` : MODES[mode()]), body(level ? level.note : "They’re waiting under there."), pauseSwitches(), buttons(button("[ stop ]", mode() === "calm" && round.hits ? () => { over.hidden = true; game.state = "on"; music.muffle(false); end(); } : back), button("[ start again ]", () => start(here)), carryOn));
+  fill(over, "paused", over2(level ? `${level.id} ${level.name}` : MODES[mode()]), body(level ? level.note : "They’re waiting under there."), pauseSwitches(), ending(button("[ stop ]", mode() === "calm" && round.hits ? () => { over.hidden = true; game.state = "on"; music.muffle(false); end(); } : back), button("[ start again ]", () => start(here)), carryOn));
   openSheet(over, carryOn);
+  // The whole keyboard moves to what the page leaves free, and then nothing has to be drawn any more.
+  if (!wallpaper) { frameIt(); game.wake = 2.2; }
 };
 const resume = () => {
   if (game.state !== "paused") return;
   over.hidden = true;
   over.inert = true;
-  canvas.focus({ preventScroll: true });
-  frameIt(false);
+  // It already looks like it does while you play, so everything is in its place when it goes on.
+  area.dataset.state = "count";
+  openTyping();
+  if (!typing.on) canvas.focus({ preventScroll: true });
+  frameIt(!wallpaper);
   shout("ready?");
   // A second to get your fingers back on the keys.
-  setTimeout(() => { if (game.state === "paused" && over.hidden) { shout(""); music.muffle(false); go(pausedFrom); } }, 900);
+  setTimeout(() => { if (game.state === "paused" && over.hidden) { shout(""); music.muffle(false); go(pausedFrom); if (document.hidden) pause(); } }, 900);
   game.wake = 1;
 };
+
+const takeABreak = () => { if (!room) pause(); else if (game.state === "on" || game.state === "count") stepOut(); };
 
 let started = false;
 // Nobody is playing: they look around, and you can still hit them.
@@ -957,12 +1278,12 @@ const step = (delta) => {
     round.time += delta;
     for (const power of ["slow", "strong", "fever"]) if (round[power] > 0 && (round[power] -= delta) <= 0) { round[power] = 0; if (power === "strong") sound.shrink(); if (power === "fever") scene.party = 0; if (power === "slow") for (const guest of guests) guest.cold = false; }
     if (timed() && !round.won) {
-      round.left -= delta;
+      if (round.room) round.left = room?.game ? room.left : 0; else round.left -= delta;
       const whole = Math.ceil(round.left);
       if (whole < round.ticked && whole > 0 && whole <= 10) { round.ticked = whole; sound.tick(whole <= 3); }
       if (round.left <= 0) { round.left = 0; show(); end(); return; }
     }
-    if (how !== "words" && how !== "copy" && how !== "boss") board.bar = how === "calm" ? 1 : how === "lives" ? round.lives / 3 : Math.min(1, round.left / round.rules.long);
+    if (!spelling() && how !== "copy" && how !== "boss") board.bar = how === "calm" ? 1 : how === "lives" ? round.lives / 3 : Math.min(1, round.left / round.rules.long);
     round.play?.step(delta, p);
     for (const guest of guests) guest.round ??= round;
   } else if (resting()) {
@@ -991,7 +1312,7 @@ const frame = (now) => {
   if (document.hidden) return;
   if (game.state === "paused") { if ((game.wake -= real) <= 0) return; }
   // It takes it easy while nobody is around.
-  const lazy = game.state === "idle" ? now - busyAt > 3000 : (game.state === "menu" || game.state === "over") && now - busyAt > 25000;
+  const lazy = game.state === "idle" ? now - busyAt > 3000 : (game.state === "menu" || game.state === "over") && now - busyAt > 4000;
   const still = game.state === "idle" && !guests.size && !places.moves;
   if (lazy) { spare += real; if (spare < (still ? 0.1 : guests.size || game.state !== "idle" ? 0.03 : 0.048)) return; }
   const real2 = Math.min(still ? 0.12 : 0.06, lazy ? spare : real);
@@ -1000,7 +1321,8 @@ const frame = (now) => {
   if (flow.hold > 0) flow.hold -= real2; else flow.now = Math.min(1, lerp(flow.now, 1, 1 - Math.exp(-real2 * 5)) + 0.002);
   const passed = real2 * flow.fast * (flow.stop > 0 ? 0.05 : flow.now);
 
-  if (game.state !== "paused") {
+  if (game.state !== "paused" && !round.held) {
+    if (game.state === "count" && round.room) countDown();
     for (const plan of [...plans]) if ((plan.wait -= passed) <= 0) { const at = plans.indexOf(plan); if (at < 0) continue; plans.splice(at, 1); plan.run(); }
     const steps = Math.max(1, Math.ceil(passed * 110));
     for (let i = 0; i < steps; i += 1) step(passed / steps);
@@ -1092,6 +1414,8 @@ canvas.addEventListener("pointerdown", (event) => {
 });
 for (const name of ["pointerup", "pointercancel"]) addEventListener(name, (event) => { const key = fingers.get(event.pointerId); if (key) key.held = false; fingers.delete(event.pointerId); });
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+// You can tap while you type, and the keyboard stays.
+for (const name of ["touchstart", "mousedown"]) canvas.addEventListener(name, (event) => { if (typing.on) event.preventDefault(); }, { passive: false });
 if (!wallpaper) addEventListener("pointermove", (event) => { if (!resting() && game.state !== "yours") { game.eye = null; return; } if (now2() - busyAt > 1000) busyAt = now2(); game.eye = { x: ((event.clientX - scene.edges.left) / Math.max(1, scene.free.w) - 0.5) * 17, y: (event.clientY / scene.h - 0.5) * -2 }; });
 const now2 = () => performance.now();
 
@@ -1110,11 +1434,11 @@ const jump = (dx, dz) => {
 };
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 addEventListener("keydown", (event) => {
-  if (event.target.matches?.("input[type=text], textarea")) { if (event.key === "Escape") event.target.blur(); return; }
+  if (event.target !== typing.field && event.target.matches?.("input[type=text], textarea")) { if (event.key === "Escape") event.target.blur(); return; }
   awake();
   const aside2 = event.target.closest?.(".sheet, .panel, .hud, .bar"), menuKey = event.key === "Enter" || event.key === " " || event.key === "Tab" || ARROWS[event.key];
   if (event.key === "Escape") {
-    if (game.state === "on" || game.state === "count") { event.preventDefault(); pause(); } else if (game.state === "paused") resume(); else if (game.state === "yours" || !over.hidden && game.state === "menu") back();
+    if (game.state === "on" || game.state === "count") { event.preventDefault(); takeABreak(); } else if (game.state === "paused") resume(); else if (room) find("[data-leave]", over)?.focus(); else if (game.state === "yours" || !over.hidden && game.state === "menu") back();
     return;
   }
   if (!["on", "count", "ending", "idle", "menu", "yours"].includes(game.state) || event.metaKey || event.ctrlKey && !event.code.startsWith("Control") || aside2 && menuKey) return;
@@ -1123,6 +1447,8 @@ addEventListener("keydown", (event) => {
   if ((event.key === "Enter" || !key && event.key === " ") && marker.left > 0) { event.preventDefault(); if (!event.repeat) { marker.left = 5; strike(marker.key); } return; }
   if (!key || resting() && menuKey) return;
   event.preventDefault();
+  // Somebody has a real keyboard on their phone, so the other one stays away.
+  if (typing.on && !typing.real) { typing.real = true; showTyping(); }
   if (event.repeat) return;
   key.held = true;
   marker.left = 0;
@@ -1137,7 +1463,9 @@ addEventListener("keyup", (event) => {
 });
 // The desktop app decides for itself when you've left.
 addEventListener("blur", () => { for (const key of board.list) key.held = false; if (!wallpaper) pause(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) { pause(); music.hush(true); } else music.hush(sound.isMuted()); });
+document.addEventListener("visibilitychange", () => { room?.hold(document.hidden); if (document.hidden) { pause(); music.hush(true); } else music.hush(sound.isMuted()); });
+addEventListener("pagehide", () => room?.leave());
+addEventListener("pageshow", (event) => { if (event.persisted && room) location.reload(); });
 
 setControls({
   aim: {
@@ -1153,37 +1481,37 @@ setControls({
     },
     press() { sound.wake(); marker.left = 5; strike(marker.key); },
     push() {}, release() {}, resize() {},
-    leave: pause,
-    menu: pause,
+    leave: takeABreak,
+    menu: takeABreak,
   },
-  back() { if (["paused", "over", "yours"].includes(game.state) || !over.hidden) back(); else find('.bar a[href="./"]')?.click(); },
+  back() { if (room) { if (game.state === "on" || game.state === "count") takeABreak(); else find("[data-leave]", over)?.focus(); } else if (["paused", "over", "yours"].includes(game.state) || !over.hidden) back(); else find(".bar__home")?.click(); },
 });
 
 // ---- buttons
-find("[data-pause]").addEventListener("click", pause);
-const quiet = find("[data-sound]"), setQuiet = (value) => { sound.mute(value); quiet.setAttribute("aria-pressed", String(!value)); quiet.textContent = value ? "sound off" : "sound on"; remember("whack-quiet", value); tell(); };
+find("[data-pause]").addEventListener("click", takeABreak);
+find("[data-type]").addEventListener("click", () => typing.open());
+const quiet = find("[data-sound]", hud);
 quiet.addEventListener("click", () => { sound.wake(); setQuiet(!sound.isMuted()); canvas.focus({ preventScroll: true }); });
-setQuiet(recall("whack-quiet", false));
+onQuiet((value) => { sound.mute(value); quiet.setAttribute("aria-pressed", String(!value)); quiet.textContent = value ? "sound off" : "sound on"; tell(); });
 const lamps = find("[data-light]"), nextLight = () => { const all = ["day", "evening", "night", "party"], now = scene.light; setLook({ ...look, light: all[(all.indexOf(now) + 1) % 4] }); if (level) setLight(look.light); };
 lamps.addEventListener("click", () => { nextLight(); canvas.focus({ preventScroll: true }); });
 find("[data-play]").addEventListener("click", () => start());
 find("[data-tour]").addEventListener("click", showTour);
 find("[data-make]").addEventListener("click", () => showYours());
 find("[data-badges]").addEventListener("click", showBadges);
-const full = find("[data-full]"), whole = find(".frame");
-if (whole.requestFullscreen ?? whole.webkitRequestFullscreen) full.addEventListener("click", () => { if (document.fullscreenElement ?? document.webkitFullscreenElement) (document.exitFullscreen ?? document.webkitExitFullscreen).call(document); else (whole.requestFullscreen ?? whole.webkitRequestFullscreen).call(whole)?.catch?.(() => {}); });
-else full.hidden = true;
+find("[data-friends]").addEventListener("click", () => meet());
 
 const fields = {}, aboutIt = make("p", { className: "about" }, ABOUT[options.mode]);
-const fitFields = () => { const { mode: how } = options; aboutIt.textContent = how === "two" && pocket() ? "Top half against bottom half, with the phone between you." : ABOUT[how]; fields.keys.hidden = false; fields.speed.hidden = how === "boss"; fields.long.hidden = !["minute", "two", "words"].includes(how); };
+const typeField = () => choices("how you hit them", [["type", "with my own keyboard"], ["tap", "by tapping them"]], prefs.type ? "type" : "tap", (value) => setPrefs({ type: value === "type" }));
+const fitFields = () => { const { mode: how } = options; fields.type.hidden = !canType(); aboutIt.textContent = how === "two" && pocket() ? "Top half against bottom half, with the phone between you." : ABOUT[how]; fields.keys.hidden = false; fields.speed.hidden = how === "boss"; fields.long.hidden = !["minute", "two", "words"].includes(how); };
 const keep = (name) => (value) => { options[name] = value; remember("whack-options", options); if (fields.keys) fitFields(); tell(); };
-Object.assign(fields, { mode: choices("how you play", Object.entries(MODES), options.mode, keep("mode")), keys: choices("which keys", Object.entries(KEYS), options.keys, keep("keys")), speed: choices("how fast", Object.entries(SPEEDS).map(([name, speed]) => [name, speed.name]), options.speed, keep("speed")), long: choices("how long", Object.entries(LONG), options.long, keep("long")) });
+Object.assign(fields, { mode: choices("how you play", Object.entries(MODES), options.mode, keep("mode")), keys: choices("which keys", Object.entries(KEYS), options.keys, keep("keys")), speed: choices("how fast", Object.entries(SPEEDS).map(([name, speed]) => [name, speed.name]), options.speed, keep("speed")), long: choices("how long", Object.entries(LONG), options.long, keep("long")), type: typeField() });
 fields.mode.append(aboutIt);
 find("[data-options]").replaceChildren(...Object.values(fields));
 fitFields();
 
 let resized = 0;
-new ResizeObserver(() => { cancelAnimationFrame(resized); resized = requestAnimationFrame(() => { scene.resize(); fitBoard(); fitFields(); frameIt(false); game.wake = Math.max(game.wake, 0.1); }); }).observe(area);
+new ResizeObserver(() => { cancelAnimationFrame(resized); resized = requestAnimationFrame(() => { const until = glides, gliding = performance.now() < until; scene.resize(gliding); hud.classList.toggle("is-tight", short()); fitBoard(); fitFields(); frameIt(gliding); glides = until; game.wake = Math.max(game.wake, 0.1); }); }).observe(area);
 
 // ---- ready
 const learnt = recall("whack-legends", {});
@@ -1235,9 +1563,9 @@ const prepare = async () => {
 };
 await prepare();
 
-const begin2 = find("[data-go]");
-begin2.addEventListener("click", () => start());
-begin2.disabled = false;
+find("[data-go]").addEventListener("click", () => start());
+for (const element of intro.querySelectorAll(".buttons .button")) element.disabled = false;
+playable();
 area.dataset.state = "menu";
 if (!calm.matches) board.assemble(wallpaper ? 1.4 : 1);
 round.wait.all = 1.6;
@@ -1294,4 +1622,11 @@ if (wallpaper) {
 } else { dress(); frameIt(false); }
 if (fromLink()) { keepLook(look); history.replaceState(null, "", location.pathname + location.search); }
 requestAnimationFrame(frame);
-if (asked.has("test")) window.whack = { THREE, scene, board, hammers, effects, pals, guests, places, music, workshop, game, options, prefs, LEVELS, start, end, strike, invite, pause, resume, back, idle, underPointer, setLight, setLook, showYours, showTour, showBadges, showResults, earn, demo, flow, get look() { return look; }, get level() { return level; }, get boss() { return boss; }, get round() { return round; }, marker };
+holdStill(canvas, () => scene.composer.render(0));
+if (!wallpaper) {
+  const invited = /^#[a-z0-9]{4,8}$/i.test(location.hash) ? location.hash.slice(1).toUpperCase() : "";
+  if (invited) meet(invited);
+  // Another link was opened in the same tab.
+  addEventListener("hashchange", () => { if (location.hash) location.reload(); });
+}
+if (asked.has("test")) window.whack = { THREE, scene, board, hammers, effects, pals, guests, places, music, workshop, game, options, prefs, LEVELS, start, end, strike, invite, pause, resume, back, idle, underPointer, setLight, setLook, showYours, showTour, showBadges, showResults, earn, demo, flow, mates, meet, showPage, get room() { return room; }, get friends() { return friends; }, get page() { return page; }, get look() { return look; }, get level() { return level; }, get boss() { return boss; }, get round() { return round; }, marker };

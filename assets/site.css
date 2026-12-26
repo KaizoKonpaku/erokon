@@ -1,15 +1,3 @@
-@property --drift-x {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-
-@property --drift-y {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-
 :root {
   color-scheme: light dark;
   --paper-rgb: 16, 16, 16;
@@ -27,14 +15,18 @@
     var(--line) 10px,
     var(--line) 11px
   );
-  --push-x: 0px;
-  --push-y: 0px;
   --edge: clamp(0.75rem, 2vw, 1.5rem);
   --bar: 2.75rem;
   --corner: clamp(0.75rem, 2vw, 1.25rem);
+  /* How wide what a page says is, next to the game, and the room inside it. */
+  --sheet: clamp(22rem, 42%, 38rem);
+  --in: clamp(1.25rem, 3vw, 2.75rem);
   --quick: 180ms;
   --glide: 560ms cubic-bezier(0.16, 1, 0.3, 1);
+  --slide: 520ms cubic-bezier(0.7, 0, 0.2, 1);
   --settle: cubic-bezier(0.22, 1, 0.36, 1);
+  /* What comes in on a page waits this long, while the page itself is still arriving. */
+  --wait: 0ms;
   font-synthesis: none;
 }
 
@@ -70,22 +62,33 @@ body {
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
   overflow: hidden;
-  background-color: var(--paper);
-  background-image:
-    linear-gradient(var(--line-soft) 1px, transparent 1px),
-    linear-gradient(90deg, var(--line-soft) 1px, transparent 1px);
-  background-position:
-    calc(-1px + var(--drift-x) + var(--push-x))
-    calc(-1px + var(--drift-y) + var(--push-y));
-  background-size: 48px 48px;
-  animation: drift 18s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  background: var(--paper);
   color: var(--ink);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
     "Liberation Mono", "Courier New", monospace;
   font-size: 13px;
   line-height: 1.65;
+  isolation: isolate;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/* The grid behind everything. It drifts, and follows the pointer a little. It's a layer of its
+   own that only gets moved, so it costs next to nothing. */
+body::before {
+  position: fixed;
+  z-index: -1;
+  inset: -96px;
+  background-image:
+    linear-gradient(var(--line-soft) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line-soft) 1px, transparent 1px);
+  background-position: -1px -1px;
+  background-size: 48px 48px;
+  content: "";
+  pointer-events: none;
+  translate: var(--push, 0 0);
+  will-change: transform;
+  animation: drift 18s var(--since, 0ms) cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
 a {
@@ -120,7 +123,7 @@ button {
   white-space: nowrap;
 }
 
-/* The framed window every page sits in. */
+/* ---- the frame every page sits in */
 .frame {
   position: relative;
   display: flex;
@@ -134,7 +137,7 @@ button {
     0 0 0 1px var(--paper),
     0 0 0 2px var(--line-soft);
   isolation: isolate;
-  animation: frame-in 420ms var(--settle) both;
+  animation: frame-in 420ms var(--settle) backwards;
 }
 
 .frame--full,
@@ -146,6 +149,13 @@ button {
   animation: none;
 }
 
+.frame:is(:fullscreen, .is-full) {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  box-shadow: none;
+}
+
 .frame.is-leaving {
   pointer-events: none;
   transition:
@@ -154,6 +164,8 @@ button {
 }
 
 .bar {
+  position: relative;
+  z-index: 4;
   display: flex;
   flex: 0 0 var(--bar);
   align-items: center;
@@ -161,6 +173,7 @@ button {
   gap: 0.75rem;
   padding: 0 1rem;
   border-bottom: 1px solid var(--line);
+  background: var(--paper);
   color: var(--ink-soft);
   font-size: 0.72rem;
   letter-spacing: 0.08em;
@@ -191,57 +204,122 @@ button {
     color var(--quick) ease;
 }
 
-.bar :is(a, button):is(:hover, :focus-visible, :active) {
+.bar :is(a, button):is(:focus-visible, :active) {
   background: var(--ink);
   color: var(--paper);
   outline-color: var(--ink);
+}
+
+/* The logo and the address. Clicking it goes home. */
+.bar .bar__home {
+  gap: 0.8rem;
+  padding-inline: 0.45rem;
+  margin-left: -0.45rem;
+}
+
+.bar__where,
+.bar__place {
+  display: inline-block;
+  white-space: pre;
+}
+
+.bar__place {
+  font-weight: inherit;
+}
+
+.logo {
+  display: inline-flex;
+  height: 0.95rem;
+  gap: 2px;
+}
+
+.logo i {
+  width: 4px;
+  background: currentColor;
+  transform-origin: 50% 100%;
+}
+
+.logo i:nth-child(-n + 3) {
+  background: none;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+/* Back and on, between pages of games and between the games themselves. */
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.pager :is(a, button) {
+  gap: 1ch;
+}
+
+.pager i {
+  font-style: normal;
+  transition: translate 260ms var(--settle);
+}
+
+/* The arrow leans the way it goes. */
+.pager :is(a, button):is(:focus-visible, :active) i {
+  translate: 0.35ch 0;
+}
+
+.pager :is(a, button):first-child:is(:focus-visible, :active) i {
+  translate: -0.35ch 0;
+}
+
+/* Fingers get the whole height of the bar. */
+@media (pointer: coarse) {
+  .bar :is(a, button) {
+    min-height: calc(var(--bar) - 1px);
+  }
+
+  .pager :is(a, button) {
+    padding-inline: 0.5rem;
+  }
 }
 
 .stage {
   position: relative;
   min-height: 0;
   flex: 1;
+  /* Solid, so nothing shows through while one game turns into the next. */
+  background: var(--paper);
 }
 
-/* Three rows of three around the mark. Opening one slides the others shut. */
+/* ---- home: four at a time, one in every corner. Opening one slides the others shut. */
 .cells {
   position: absolute;
   inset: 0;
   display: grid;
   overflow: hidden;
-  grid-template-columns: 33.333% 33.334% 33.333%;
-  grid-template-rows: 33.333% 33.334% 33.333%;
+  grid-template-columns: 50% 50%;
+  grid-template-rows: 50% 50%;
   transition:
     grid-template-columns var(--glide),
     grid-template-rows var(--glide);
 }
 
 .stage[data-open$="left"] .cells {
-  grid-template-columns: 100% 0% 0%;
-}
-
-.stage[data-open$="middle"] .cells {
-  grid-template-columns: 0% 100% 0%;
+  grid-template-columns: 100% 0%;
 }
 
 .stage[data-open$="right"] .cells {
-  grid-template-columns: 0% 0% 100%;
+  grid-template-columns: 0% 100%;
 }
 
 .stage[data-open^="top"] .cells {
-  grid-template-rows: 100% 0% 0%;
-}
-
-.stage[data-open^="center"] .cells {
-  grid-template-rows: 0% 100% 0%;
+  grid-template-rows: 100% 0%;
 }
 
 .stage[data-open^="bottom"] .cells {
-  grid-template-rows: 0% 0% 100%;
+  grid-template-rows: 0% 100%;
 }
 
 .cell {
   position: relative;
+  grid-area: 1 / 1;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -249,16 +327,36 @@ button {
   color: var(--ink-soft);
 }
 
-.home .cell:is([data-slot$="left"], [data-slot$="middle"]) {
+.cell[data-slot$="right"] {
+  grid-column: 2;
+}
+
+.cell[data-slot^="bottom"] {
+  grid-row: 2;
+}
+
+.home .cell[data-slot$="left"] {
   border-right: 1px solid var(--line);
 }
 
-.home .cell:is([data-slot^="top"], [data-slot^="center"]) {
+.home .cell[data-slot^="top"] {
   border-bottom: 1px solid var(--line);
 }
 
 .home .cell.is-open {
   border-color: transparent;
+}
+
+/* While two pages pass each other, only the new one has lines. */
+.home .cell[inert] {
+  border-color: transparent;
+  background: none;
+}
+
+/* Sideways goes to the next page. Everything else still works as usual. */
+.stage,
+.cell__inner {
+  touch-action: pan-y pinch-zoom;
 }
 
 .cell__inner {
@@ -273,14 +371,6 @@ button {
 
 .cell[data-slot$="right"] .cell__inner {
   align-items: flex-end;
-}
-
-.cell[data-slot$="middle"] .cell__inner {
-  align-items: center;
-}
-
-.cell[data-slot^="center"] .cell__inner {
-  justify-content: center;
 }
 
 .cell[data-slot^="bottom"] .cell__inner {
@@ -316,8 +406,7 @@ button {
   content: " ]";
 }
 
-.cell.is-open .cell__inner,
-.sheet {
+.cell.is-open .cell__inner {
   align-items: flex-start;
   justify-content: center;
   overflow: hidden auto;
@@ -335,7 +424,8 @@ button {
 }
 
 .cell.is-open[data-slot$="right"] .buttons {
-  justify-content: flex-end;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
 }
 
 .cell.is-open .cell__title a::before {
@@ -346,7 +436,7 @@ button {
   content: "";
 }
 
-/* The big inverted title, used by an open cell and by full-page messages. */
+/* ---- what a page says. On home it fills the cell, next to a game it stands on the left. */
 .cell.is-open .cell__title a,
 .sheet__title {
   padding: 0.12em 0.28em;
@@ -357,19 +447,31 @@ button {
   letter-spacing: -0.045em;
   line-height: 1.05;
   text-decoration: none;
-  animation: rise 420ms 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: unroll 460ms calc(var(--wait) + 100ms) cubic-bezier(0.6, 0, 0.1, 1) backwards;
 }
 
 .sheet {
   position: absolute;
-  inset: 0;
+  z-index: 3;
+  inset: 0 auto 0 0;
   display: flex;
+  width: var(--sheet);
   flex-direction: column;
-  background: var(--panel);
+  align-items: flex-start;
+  justify-content: safe center;
+  padding: var(--in) var(--in) 0;
+  overflow: hidden auto;
+  border-right: 1px solid var(--line);
+  background: var(--paper);
+  scrollbar-width: thin;
+  touch-action: pan-y pinch-zoom;
 }
 
 .sheet__title {
+  max-width: 100%;
   margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .sheet__title::before {
@@ -383,7 +485,36 @@ button {
 .detail {
   width: min(72%, 52rem);
   margin-top: 1rem;
-  animation: rise 420ms 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rise 420ms calc(var(--wait) + 180ms) cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.sheet .detail {
+  width: 100%;
+}
+
+/* On the page a game starts with, and in an open cell, one line comes after the other. */
+:is(.cell.is-open, [data-intro]) .detail {
+  animation: none;
+}
+
+:is(.cell.is-open, [data-intro]) .detail > * {
+  animation: rise 420ms calc(var(--wait) + 160ms + var(--i, 5) * 55ms) cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.detail > :nth-child(1) {
+  --i: 0;
+}
+
+.detail > :nth-child(2) {
+  --i: 1;
+}
+
+.detail > :nth-child(3) {
+  --i: 2;
+}
+
+.detail > :nth-child(4) {
+  --i: 3;
 }
 
 .detail p {
@@ -406,18 +537,34 @@ button {
   line-height: 1.7;
 }
 
-.detail__aside {
-  padding-top: 0.75rem;
+.sheet .detail__body {
+  font-size: 0.9rem;
+}
+
+.detail__aside,
+.cell__note {
   color: var(--ink-soft);
   font-size: 0.68rem;
   letter-spacing: 0.04em;
 }
 
-.detail__aside::before {
+.detail__aside {
+  padding-top: 0.75rem;
+}
+
+.cell__note {
+  margin: 0;
+  padding-block: 0.4rem;
+  text-align: right;
+}
+
+.detail__aside::before,
+.cell__note::before {
   content: "<!-- ";
 }
 
-.detail__aside::after {
+.detail__aside::after,
+.cell__note::after {
   content: " -->";
 }
 
@@ -429,6 +576,22 @@ button {
 
 .detail .buttons {
   margin-top: 1.25rem;
+}
+
+.sheet--wide {
+  width: 100%;
+  border-right: 0;
+}
+
+/* What you'd press next is always in view, however long the page is. */
+.sheet .buttons--end {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  padding: 0.75rem 0 var(--in);
+  margin-top: 0.5rem;
+  background: var(--paper);
+  box-shadow: 0 -0.9rem 0.8rem -0.4rem var(--paper);
 }
 
 .button {
@@ -455,15 +618,56 @@ button {
 }
 
 .button--main,
-.button:is(:hover, :focus-visible, :active) {
+.button:is(:focus-visible, :active) {
   background: var(--ink);
   color: var(--paper);
   outline-color: var(--ink);
 }
 
-.button--main:is(:hover, :focus-visible, :active) {
+.button--main:is(:focus-visible, :active) {
   background: var(--paper);
   color: var(--ink);
+}
+
+/* An arrow inside a button moves along a little. */
+.button i {
+  margin-inline: 1ch;
+  font-style: normal;
+  transition: translate 260ms var(--settle);
+}
+
+.button:is(:focus-visible, :active) i {
+  translate: 0.4ch 0;
+}
+
+/* A finger leaves a button hovered after it's gone, so this is only for a mouse. */
+@media (hover: hover) {
+  .bar :is(a, button):hover,
+  .button:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .button--main:hover {
+    background: var(--paper);
+    color: var(--ink);
+  }
+
+  .button:hover i {
+    translate: 0.4ch 0;
+  }
+
+  .pager :is(a, button):hover i {
+    translate: 0.35ch 0;
+  }
+
+  .pager :is(a, button):first-child:hover i {
+    translate: -0.35ch 0;
+  }
+
+  .bar__home:hover .logo i {
+    animation: wave 620ms calc(var(--i) * 50ms) var(--settle);
+  }
 }
 
 .button:disabled {
@@ -493,7 +697,157 @@ button {
   outline-offset: -2px;
 }
 
-/* The mark: ero hollow, kon solid. */
+.message {
+  margin-top: 0.75rem !important;
+}
+
+.message:empty {
+  display: none;
+}
+
+/* ---- things to pick, and who is playing */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.chips .button {
+  text-transform: none;
+}
+
+.field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.field__label {
+  color: var(--ink-soft);
+}
+
+.sheet .field {
+  margin-top: 0.75rem;
+}
+
+.sheet .chips .button {
+  min-height: 2.4rem;
+}
+
+.joined {
+  display: flex;
+}
+
+.joined .button {
+  min-height: 2.75rem;
+  border-left: 0;
+}
+
+.meet .field {
+  margin-top: 0.75rem;
+}
+
+.meet .buttons {
+  padding-top: 0.75rem;
+}
+
+.meet .joined .input {
+  min-width: 0;
+  flex: 1;
+}
+
+.meet [name="code"] {
+  text-transform: uppercase;
+}
+
+.meet [name="code"]::placeholder {
+  text-transform: none;
+}
+
+.meet .message {
+  min-height: 1.4em;
+}
+
+.crowd {
+  padding: 0;
+  margin: 0.9rem 0;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.crowd li {
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+  padding-left: 0.7rem;
+  border-bottom: 1px solid var(--line-soft);
+  border-left: 0.45rem solid var(--theirs);
+  gap: 0.9rem;
+}
+
+.crowd span {
+  overflow: hidden;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crowd :is(b, small) {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.crowd--table b {
+  min-width: 3.5rem;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.crowd--table .is-me {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.crowd--table .is-me :is(b, small) {
+  color: inherit;
+}
+
+.crowd--table .is-me b {
+  padding-right: 0.6rem;
+}
+
+/* Something short that comes up in the picture and goes again. */
+.pop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+}
+
+.pop span {
+  display: block;
+  width: max-content;
+  padding: 0.15rem 0.45rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+  translate: -50% -50%;
+  animation: pop-word 1100ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pop--big span {
+  padding: 0.25rem 0.65rem;
+  font-size: 1.35rem;
+}
+
+.pop--bad span {
+  background: #ff4a30;
+  color: #fff;
+}
+
+/* ---- the mark: ero hollow, kon solid */
 .mark {
   position: absolute;
   z-index: 1;
@@ -506,7 +860,9 @@ button {
   border-radius: 0;
   background: var(--paper);
   color: var(--ink);
+  cursor: pointer;
   font: inherit;
+  text-decoration: none;
   transform: translate(-50%, -50%);
   transition:
     top var(--glide),
@@ -516,10 +872,6 @@ button {
     transform var(--glide),
     background-color var(--quick) ease,
     color var(--quick) ease;
-}
-
-button.mark {
-  cursor: pointer;
 }
 
 .mark::before,
@@ -543,13 +895,14 @@ button.mark {
   bottom: 0.75rem;
 }
 
-button.mark:active {
+.mark:is(:active, :focus-visible) {
   background: var(--ink);
   color: var(--paper);
+  outline-color: var(--ink);
 }
 
-button.mark:active::before,
-button.mark:active::after {
+.mark:is(:active, :focus-visible)::before,
+.mark:is(:active, :focus-visible)::after {
   color: rgba(var(--paper-rgb), 0.62);
 }
 
@@ -572,21 +925,49 @@ button.mark:active::after {
   line-height: 1;
 }
 
+/* A bar is an outline with some ink in it. */
 .mark__bars span::before {
   width: 100%;
   height: 90px;
   margin-bottom: 7px;
-  background: currentColor;
+  background: linear-gradient(currentColor, currentColor) 0 100% / 100% calc(var(--full, 1) * 100%) no-repeat;
+  box-shadow: inset 0 0 0 2px currentColor;
   content: "";
+  transform-origin: 50% 100%;
+  transition: background-size 420ms calc(var(--i) * 30ms) var(--settle);
+  animation: grow 620ms calc(var(--wait) + 80ms + var(--i) * 55ms) cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
-.mark__bars span:nth-child(-n + 3)::before {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px currentColor;
+.mark__bars span:nth-child(-n + 3) {
+  --full: 0;
+}
+
+:is(.mark__bars, .logo) > :nth-child(1) {
+  --i: 0;
+}
+
+:is(.mark__bars, .logo) > :nth-child(2) {
+  --i: 1;
+}
+
+:is(.mark__bars, .logo) > :nth-child(3) {
+  --i: 2;
+}
+
+:is(.mark__bars, .logo) > :nth-child(4) {
+  --i: 3;
+}
+
+:is(.mark__bars, .logo) > :nth-child(5) {
+  --i: 4;
+}
+
+:is(.mark__bars, .logo) > :nth-child(6) {
+  --i: 5;
 }
 
 .stage[data-open] .mark {
-  z-index: 2;
+  z-index: 4;
   width: clamp(7.5rem, 12vw, 9.5rem);
   height: clamp(7rem, 18vh, 8.5rem);
 }
@@ -595,7 +976,7 @@ button.mark:active::after {
   transform: translate(-50%, -50%) scale(0.52);
 }
 
-.stage:is([data-open^="top"], [data-open^="center"]) .mark {
+.stage[data-open^="top"] .mark {
   top: calc(100% - var(--corner));
 }
 
@@ -603,7 +984,7 @@ button.mark:active::after {
   top: var(--corner);
 }
 
-.stage:is([data-open$="left"], [data-open$="middle"]) .mark {
+.stage[data-open$="left"] .mark {
   left: calc(100% - var(--corner));
 }
 
@@ -611,15 +992,15 @@ button.mark:active::after {
   left: var(--corner);
 }
 
-.stage:is([data-open="top-left"], [data-open="top-middle"], [data-open="center-left"]) .mark {
+.stage[data-open="top-left"] .mark {
   transform: translate(-100%, -100%);
 }
 
-.stage:is([data-open="top-right"], [data-open="center-right"]) .mark {
+.stage[data-open="top-right"] .mark {
   transform: translate(0, -100%);
 }
 
-.stage:is([data-open="bottom-left"], [data-open="bottom-middle"]) .mark {
+.stage[data-open="bottom-left"] .mark {
   transform: translate(-100%, 0);
 }
 
@@ -627,7 +1008,87 @@ button.mark:active::after {
   transform: none;
 }
 
-/* The box that greets you. */
+@media (hover: hover) and (pointer: fine) {
+  .cell.is-open .cell__title a:hover {
+    background: var(--paper);
+    box-shadow: inset 0 0 0 1px var(--ink);
+    color: var(--ink);
+  }
+
+  .mark:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .mark:hover::before,
+  .mark:hover::after {
+    color: rgba(var(--paper-rgb), 0.62);
+  }
+
+  /* Next to a game it says where it goes. */
+  a.mark:hover::before {
+    content: "<home>";
+  }
+
+  a.mark:hover::after {
+    content: "</home>";
+  }
+
+  /* Ink runs from one half of the name to the other. */
+  .mark:hover .mark__bars span {
+    --full: 0;
+  }
+
+  .mark:hover .mark__bars span:nth-child(-n + 3) {
+    --full: 1;
+  }
+}
+
+/* While a big game loads, the mark stands in the middle of the free half and fills up. */
+.stage[data-loading] .mark {
+  top: 50%;
+  left: calc(50% + var(--sheet) / 2);
+  width: clamp(11rem, 20vw, 16rem);
+  height: clamp(10rem, 26vh, 14rem);
+  transform: translate(-50%, -50%);
+}
+
+.stage[data-loading] .mark__bars {
+  transform: translate(-50%, -50%) scale(0.8);
+}
+
+.stage[data-loading] .mark::before {
+  content: "<" attr(data-part) ">";
+}
+
+.stage[data-loading] .mark__bars span {
+  --full: clamp(0, var(--loaded, 0) * 6 - var(--i), 1);
+}
+
+.stage[data-loading] .mark__bars span::before {
+  transition-delay: 0ms;
+}
+
+/* It's only there together with what the page says. */
+.frame--full .mark {
+  transition:
+    top var(--glide),
+    left var(--glide),
+    width var(--glide),
+    height var(--glide),
+    transform var(--glide),
+    background-color var(--quick) ease,
+    color var(--quick) ease,
+    opacity 260ms ease,
+    display 260ms allow-discrete;
+}
+
+.frame--full .stage:not(:has(> .sheet:not([hidden]))) > .mark {
+  display: none;
+  opacity: 0;
+}
+
+/* ---- the box that greets you */
 .greeting {
   position: fixed;
   inset: 0;
@@ -740,24 +1201,30 @@ button.mark:active::after {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .cell.is-open .cell__title a:hover {
-    background: var(--paper);
-    box-shadow: inset 0 0 0 1px var(--ink);
-    color: var(--ink);
-  }
-
-  button.mark:hover,
   .greeting__go:hover {
     background: var(--ink);
     color: var(--paper);
   }
+}
 
-  button.mark:hover::before,
-  button.mark:hover::after {
-    color: rgba(var(--paper-rgb), 0.62);
+/* ---- sheets come and go. Not while the page itself is still arriving, though. */
+:root[data-awake] .sheet {
+  transition:
+    translate var(--slide),
+    display 520ms allow-discrete;
+}
+
+.sheet[hidden] {
+  translate: -101% 0;
+}
+
+@starting-style {
+  :root[data-awake] .sheet:not([hidden]) {
+    translate: -101% 0;
   }
 }
 
+/* ---- smaller screens */
 @media (max-width: 640px) {
   :root {
     --edge: 0.75rem;
@@ -779,13 +1246,16 @@ button.mark:active::after {
     font-size: 0.62rem;
   }
 
+  .bar .bar__home {
+    margin-left: -0.3rem;
+  }
+
   .cell__inner {
     padding: 0.75rem;
   }
 
   /* Room at the bottom for the mark. */
-  .cell.is-open .cell__inner,
-  .sheet {
+  .cell.is-open .cell__inner {
     padding: 1rem 1rem 7.5rem;
   }
 
@@ -794,8 +1264,7 @@ button.mark:active::after {
     padding: 7.5rem 1rem 1rem;
   }
 
-  .cell.is-open .cell__title a,
-  .sheet__title {
+  .cell.is-open .cell__title a {
     font-size: clamp(1.35rem, 8vw, 2.2rem);
   }
 
@@ -803,42 +1272,42 @@ button.mark:active::after {
     width: 100%;
   }
 
-  .mark {
+  .home .mark {
     width: min(48vw, 10.5rem);
     height: 11rem;
   }
 
-  .mark__bars {
+  .home .mark__bars {
     gap: 8px;
   }
 
-  .mark__bars span {
+  .home .mark__bars span {
     width: 16px;
     font-size: 16px;
   }
 
-  .mark__bars span::before {
+  .home .mark__bars span::before {
     height: 60px;
     margin-bottom: 5px;
   }
 
-  .stage[data-open] .mark {
+  .home .stage[data-open] .mark {
     width: 5.5rem;
     height: 5.75rem;
   }
 
-  .stage[data-open] .mark::before,
-  .stage[data-open] .mark::after {
+  .home .stage[data-open] .mark::before,
+  .home .stage[data-open] .mark::after {
     font-size: 0.45rem;
     letter-spacing: 0;
   }
 
-  .stage[data-open] .mark::before {
+  .home .stage[data-open] .mark::before {
     top: 0.35rem;
     left: 0.4rem;
   }
 
-  .stage[data-open] .mark::after {
+  .home .stage[data-open] .mark::after {
     right: 0.4rem;
     bottom: 0.35rem;
   }
@@ -848,24 +1317,189 @@ button.mark:active::after {
   }
 }
 
-/* Three across is tight on the smallest phones. */
-@media (max-width: 400px) {
-  .home .cell__inner {
-    padding-inline: 0.5rem;
+/* The logo says enough on a phone, and leaves room for the names of the other games. */
+@media (max-width: 760px) {
+  .bar__home :is(.bar__where, .bar__place) {
+    display: none;
+  }
+}
+
+/* The arrows say enough on the smallest phones. */
+@media (max-width: 380px) {
+  .home .pager button span {
+    display: none;
   }
 
-  .home .cell:not(.is-open) .cell__title a::before {
-    content: "[";
+  .pager {
+    gap: 0.2rem;
+  }
+}
+
+/* Things that belong together at the end of a bar. */
+.bar__side {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* What doesn't fit next to the buttons is left out as a whole: it goes to a second line that
+   nobody sees. */
+.bar--end {
+  flex-flow: row-reverse wrap;
+  align-content: flex-start;
+  row-gap: 0;
+  overflow: hidden;
+}
+
+.bar--end > * {
+  display: flex;
+  min-height: calc(var(--bar) - 1px);
+  align-items: center;
+}
+
+.bar--end > :first-child {
+  order: 1;
+}
+
+.bar--end > :only-child {
+  margin-right: auto;
+}
+
+/* Pages slide out behind the frame, not over it. */
+.frame--full > .stage {
+  overflow: hidden;
+  overflow: clip;
+}
+
+/* Phones: no frame round a game, so it gets the whole screen. */
+@media (max-width: 760px), (max-height: 480px) {
+  body:has(> .frame--full) {
+    padding: 0;
   }
 
-  .home .cell:not(.is-open) .cell__title a::after {
-    content: "]";
+  .frame--full {
+    height: 100vh;
+    height: 100dvh;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .sheet {
+    --in: 1rem;
+    justify-content: flex-start;
+  }
+
+  .sheet__title {
+    font-size: 1.5rem;
+  }
+
+  .sheet .detail {
+    margin-top: 0.75rem;
+  }
+
+  .sheet .detail__body {
+    padding-block: 0.7rem;
+    font-size: 0.85rem;
+    line-height: 1.55;
+  }
+
+  .sheet .buttons--end {
+    padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    margin: 1rem -1rem 0;
+    box-shadow: none;
+  }
+
+  .sheet .buttons--end .button {
+    flex: 1 1 auto;
+  }
+}
+
+/* Held upright, what a page says comes up from below. */
+@media (max-width: 760px), (max-width: 1100px) and (orientation: portrait) {
+  :root {
+    --sheet-high: 62%;
+  }
+
+  .sheet {
+    inset: auto 0 0;
+    width: 100%;
+    height: var(--sheet-high);
+    border-top: 1px solid var(--line);
+    border-right: 0;
+  }
+
+  /* As high as what it says, and the game gets the rest. */
+  @supports (bottom: anchor(top)) {
+    .sheet {
+      height: auto;
+      max-height: var(--sheet-high);
+      anchor-name: --sheet;
+    }
+
+    .stage:has(> .sheet:not([hidden])) {
+      --above-sheet: anchor(--sheet top, 0px);
+    }
+  }
+
+  .sheet--wide {
+    height: 100%;
+    max-height: none;
+    border-top: 0;
+  }
+
+  .sheet[hidden] {
+    translate: 0 101%;
+  }
+
+  @starting-style {
+    :root[data-awake] .sheet:not([hidden]) {
+      translate: 0 101%;
+    }
+  }
+
+  .stage[data-loading] .mark {
+    top: calc(var(--above-sheet, calc(100% - var(--sheet-high))) / 2);
+    left: 50%;
+    width: 9rem;
+    height: 8.5rem;
+  }
+
+  .stage[data-loading] .mark__bars {
+    transform: translate(-50%, -50%) scale(0.56);
+  }
+}
+
+/* There the logo in the bar goes home, and the mark only shows how far the loading is. */
+@media (max-width: 760px), (max-height: 480px), (max-width: 1100px) and (orientation: portrait) {
+  .frame--full .stage:not([data-loading]) .mark {
+    top: 0;
+    left: 0;
+    width: 3rem;
+    height: 1.5rem;
+    transform: translate(0, -100%);
+    display: none;
+    opacity: 0;
+    transition-duration: 420ms;
+  }
+}
+
+@media (max-width: 360px) {
+  .sheet .buttons--end .button {
+    min-height: 2.4rem;
+    padding-inline: 0.2rem;
+    font-size: 0.62rem;
+    letter-spacing: 0.01em;
+  }
+
+  .bar--end {
+    letter-spacing: 0.02em;
   }
 }
 
 @media (max-height: 560px) {
-  .cell.is-open .cell__inner,
-  .sheet {
+  .cell.is-open .cell__inner {
     justify-content: flex-start;
     padding: 1rem;
   }
@@ -878,23 +1512,11 @@ button.mark:active::after {
     --bar: 2.1rem;
   }
 
-  body {
+  body::before {
     animation: none;
   }
 
-  body:has(> .frame--full) {
-    padding: 0;
-  }
-
-  .frame--full {
-    height: 100vh;
-    height: 100dvh;
-    border: 0;
-    box-shadow: none;
-  }
-
-  .cell.is-open .cell__title a,
-  .sheet__title {
+  .cell.is-open .cell__title a {
     font-size: 1.5rem;
   }
 
@@ -946,6 +1568,15 @@ button.mark:active::after {
     bottom: 0.35rem;
   }
 
+  .stage[data-loading] .mark {
+    width: 8rem;
+    height: 7rem;
+  }
+
+  .stage[data-loading] .mark__bars {
+    transform: translate(-50%, -50%) scale(0.46);
+  }
+
   .greeting {
     max-height: calc(100% - 1.5rem);
   }
@@ -974,6 +1605,12 @@ button.mark:active::after {
   }
 }
 
+@media (max-height: 480px) and (min-width: 761px) {
+  :root {
+    --sheet: 50%;
+  }
+}
+
 @media (prefers-contrast: more) {
   :root {
     --ink-soft: rgba(var(--ink-rgb), 0.82);
@@ -986,20 +1623,19 @@ button.mark:active::after {
 @keyframes drift {
   0%,
   100% {
-    --drift-x: -28px;
-    --drift-y: -18px;
+    transform: translate(-28px, -18px);
   }
+
   25% {
-    --drift-x: 30px;
-    --drift-y: -12px;
+    transform: translate(30px, -12px);
   }
+
   50% {
-    --drift-x: 18px;
-    --drift-y: 26px;
+    transform: translate(18px, 26px);
   }
+
   75% {
-    --drift-x: -32px;
-    --drift-y: 20px;
+    transform: translate(-32px, 20px);
   }
 }
 
@@ -1010,10 +1646,63 @@ button.mark:active::after {
   }
 }
 
+/* The black block of a title rolls out like a line being typed. */
+@keyframes unroll {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
 @keyframes rise {
   from {
     opacity: 0;
     transform: translateY(0.75rem) scale(0.985);
+  }
+}
+
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes wave {
+  45% {
+    transform: scaleY(0.45);
+  }
+}
+
+@keyframes pop-word {
+  0% {
+    opacity: 0;
+    scale: 0.3;
+  }
+
+  14% {
+    opacity: 1;
+    scale: 1.18;
+  }
+
+  26%,
+  66% {
+    opacity: 1;
+    scale: 1;
+  }
+
+  100% {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+@keyframes slam {
+  from {
+    opacity: 0;
+    scale: 1.9;
   }
 }
 
@@ -1031,6 +1720,265 @@ button.mark:active::after {
   }
 }
 
+/* ---- from one page to the next. first.js says which way it goes. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+.frame {
+  view-transition-name: frame;
+}
+
+.stage {
+  view-transition-name: stage;
+}
+
+.bar__where {
+  view-transition-name: where;
+}
+
+.bar__place {
+  view-transition-name: place;
+}
+
+.bar > .pager {
+  view-transition-name: pager;
+}
+
+.bar--end > :first-child {
+  view-transition-name: foot;
+}
+
+.bar--end > :last-child:not(:first-child) {
+  view-transition-name: tail;
+}
+
+.mark {
+  view-transition-name: mark;
+}
+
+.mark__bars {
+  view-transition-name: bars;
+}
+
+/* Where the mark isn't shown, the logo in the bar is what grows into it. */
+.frame--full:has(> .stage:not(:has(> .sheet:not([hidden])))) .logo {
+  view-transition-name: bars;
+}
+
+@media (max-width: 760px), (max-height: 480px), (max-width: 1100px) and (orientation: portrait) {
+  .frame--full:has(> .stage:not([data-loading])) .logo {
+    view-transition-name: bars;
+  }
+}
+
+/* Between home and a game, the name and what's under it go along too. */
+:root:is([data-turn="in"], [data-turn="out"]) .sheet__title {
+  view-transition-name: title;
+}
+
+:root:is([data-turn="in"], [data-turn="out"]) .sheet .detail {
+  view-transition-name: about;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 480ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* The logo is always in front of its box, whichever page it comes from. */
+::view-transition-group(mark) {
+  z-index: 1;
+}
+
+::view-transition-group(bars) {
+  z-index: 2;
+}
+
+/* The grid is in the same place on every page. */
+::view-transition-old(root) {
+  opacity: 0;
+  animation: none;
+}
+
+::view-transition-new(root) {
+  animation: none;
+}
+
+/* Boxes stretch, words don't. */
+::view-transition-old(frame),
+::view-transition-new(frame),
+::view-transition-old(stage),
+::view-transition-new(stage),
+::view-transition-old(mark),
+::view-transition-new(mark) {
+  height: 100%;
+}
+
+::view-transition-old(where),
+::view-transition-new(where),
+::view-transition-old(place),
+::view-transition-new(place),
+::view-transition-old(foot),
+::view-transition-new(foot),
+::view-transition-old(about),
+::view-transition-new(about) {
+  inline-size: auto;
+}
+
+::view-transition-old(pager),
+::view-transition-new(pager),
+::view-transition-old(tail),
+::view-transition-new(tail) {
+  inline-size: auto;
+  inset-inline: auto 0;
+}
+
+/* Two texts on top of each other can't be read, so the old one leaves first. */
+::view-transition-old(about) {
+  mix-blend-mode: normal;
+  animation: leave 110ms ease-out both;
+}
+
+::view-transition-new(about) {
+  mix-blend-mode: normal;
+  animation: arrive 300ms 90ms ease-out both;
+}
+
+/* The end of the address is taken out and typed again. */
+::view-transition-old(place) {
+  mix-blend-mode: normal;
+  animation: erase 180ms steps(6) both;
+}
+
+::view-transition-new(place) {
+  mix-blend-mode: normal;
+  animation: type 280ms 200ms steps(7) both;
+}
+
+/* The names of the games next to this one roll over. */
+::view-transition-group(pager) {
+  overflow: clip;
+}
+
+:root[data-turn="on"]::view-transition-old(pager) {
+  animation: 240ms cubic-bezier(0.7, 0, 0.84, 0) both roll-up;
+}
+
+:root[data-turn="on"]::view-transition-new(pager) {
+  animation: 320ms 240ms cubic-bezier(0.16, 1, 0.3, 1) both roll-from-below;
+}
+
+:root[data-turn="back"]::view-transition-old(pager) {
+  animation: 240ms cubic-bezier(0.7, 0, 0.84, 0) both roll-down;
+}
+
+:root[data-turn="back"]::view-transition-new(pager) {
+  animation: 320ms 240ms cubic-bezier(0.16, 1, 0.3, 1) both roll-from-above;
+}
+
+/* Between two games: the six bars of the logo as large as the stage, behind both pages. first.js
+   cuts the old page away and lets the new one grow, one bar after the other. */
+:root:is([data-turn="on"], [data-turn="back"]) {
+  --wait: 420ms;
+  --third: calc(100% / 3);
+  --solid: var(--ink);
+}
+
+/* In the dark, this much white all at once would be too much. */
+@media (prefers-color-scheme: dark) {
+  :root:is([data-turn="on"], [data-turn="back"]) {
+    --solid: color-mix(in srgb, var(--ink) 26%, var(--paper));
+  }
+}
+
+:root:is([data-turn="on"], [data-turn="back"])::view-transition-group(stage) {
+  background:
+    repeating-linear-gradient(
+        90deg,
+        var(--paper) 0 4px,
+        var(--ink) 4px 6px,
+        var(--paper) 6px calc(var(--third) - 6px),
+        var(--ink) calc(var(--third) - 6px) calc(var(--third) - 4px),
+        var(--paper) calc(var(--third) - 4px) var(--third)
+      )
+      0 0 / 50% 100% no-repeat,
+    repeating-linear-gradient(
+        90deg,
+        var(--paper) 0 4px,
+        var(--ink) 4px 6px,
+        var(--solid) 6px calc(var(--third) - 6px),
+        var(--ink) calc(var(--third) - 6px) calc(var(--third) - 4px),
+        var(--paper) calc(var(--third) - 4px) var(--third)
+      )
+      100% 0 / 50% 100% no-repeat;
+}
+
+:root:is([data-turn="on"], [data-turn="back"])::view-transition-old(stage),
+:root:is([data-turn="on"], [data-turn="back"])::view-transition-new(stage) {
+  mix-blend-mode: normal;
+  animation: none;
+}
+
+/* What glides doesn't also come in by itself. */
+:root[data-turn] .frame,
+:root:is([data-turn="in"], [data-turn="out"]) .mark__bars span::before,
+:root:is([data-turn="in"], [data-turn="out"]) :is(.sheet__title, .sheet .detail, .sheet .detail > *) {
+  animation: none;
+}
+
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes erase {
+  to {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+@keyframes type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+@keyframes roll-up {
+  to {
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes roll-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes roll-from-below {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes roll-from-above {
+  from {
+    transform: translateY(-100%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1039,5 +1987,6 @@ button.mark:active::after {
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
   }
 }

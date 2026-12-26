@@ -1,13 +1,13 @@
 import { setUpBoard } from "../board.js";
 import { rumble } from "../controls.js";
-import { reducedMotion } from "../site.js";
+import { bots, level, people, setUpPlay } from "../play/play.js";
+import { isQuiet, reducedMotion } from "../site.js";
 import { clap, wakeSound } from "./clap.js";
 import { Jelly } from "./jelly.js";
 
 const find = (selector) => document.querySelector(selector);
-const canvas = find("canvas");
+const canvas = find(".board canvas");
 const effects = find(".effects");
-const soundButton = find("[data-sound]");
 
 const WORDS = ["slap", "whap", "smack", "thwack", "splat", "pow"];
 const FULL_SWING_MS = 900;
@@ -24,7 +24,6 @@ const GONE = { transform: "translateX(-60%) rotate(-38deg)", opacity: 0 };
 let jelly = null;
 let frame = 0;
 let slaps = 0;
-let sound = true;
 // 1 when the next hand comes from the right, -1 from the left.
 let side = 1;
 // The hand that is pulled back, waiting for the press to end.
@@ -104,9 +103,13 @@ const tick = (now) => {
   frame = jelly.draw(now) ? requestAnimationFrame(tick) : 0;
 };
 
+// The paper gets slapped without a sound, unless somebody is there to do it.
+const isLoud = (alone) => !isQuiet() && !alone;
+
 const press = () => {
   if (raised) return;
-  if (sound) wakeSound();
+  const { alone } = board;
+  if (isLoud(alone)) wakeSound();
   const hand = add("hand");
   hand.style.setProperty("--side", side);
   place(hand, board.onScreen());
@@ -115,16 +118,16 @@ const press = () => {
     still ? [LANDED, LANDED] : [WAITING, RAISED, PULLED_BACK],
     { duration: FULL_SWING_MS, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)", fill: "both" },
   );
-  raised = { hand, pull, push: -side, since: performance.now(), force: board.force };
+  raised = { hand, pull, push: -side, since: performance.now(), force: board.force, alone };
   side = -side;
 };
 
 const release = async () => {
   if (!raised) return;
-  const { hand, pull, push, since, force } = raised;
+  const { hand, pull, push, since, force, alone } = raised;
   raised = null;
   // Touch screens count the end of a press, not its start.
-  if (sound) wakeSound();
+  if (isLoud(alone)) wakeSound();
 
   const held = Math.min(1, (performance.now() - since) / FULL_SWING_MS);
   const strength = (0.65 + 0.85 * held) * Math.min(1.3, Math.max(0.5, force));
@@ -145,11 +148,13 @@ const release = async () => {
     if (!hand.isConnected) return;
   }
 
-  if (sound) clap(strength);
-  rumble(strength);
+  if (isLoud(alone)) clap(strength);
   showWord(spot);
   slaps += 1;
-  find("[data-foot]").textContent = slaps === 1 ? "1 slap" : `${slaps} slaps`;
+  if (board.open) {
+    rumble(strength);
+    find("[data-foot]").textContent = slaps === 1 ? "1 slap" : `${slaps} slaps`;
+  }
 
   if (!calm) {
     showLines(spot);
@@ -183,7 +188,43 @@ const board = setUpBoard({
   },
 });
 
-soundButton.addEventListener("click", () => {
-  sound = !sound;
-  soundButton.textContent = sound ? "[ sound on ]" : "[ sound off ]";
+const PACE = { key: "pace", label: "speed", options: { slow: "slow", normal: "normal", fast: "fast" }, first: "normal" };
+
+setUpPlay({
+  game: "slap",
+  ways: {
+    pile: {
+      label: "the pile",
+      about: "Cards land on a pile, faster and faster. Slap it when two in a row are the same, or when there’s a hand on the card. The quickest hand takes them all.",
+      share: "Everybody sees the same cards at the same time, and the quickest hand takes the pile.",
+      hint: (count, { usesTouch }) =>
+        count > 1 && usesTouch ? "Tap your own side to slap." : count > 1 ? "Everybody has a key. It’s next to your name." : usesTouch ? "Tap anywhere to slap." : "Click, or press any key, to slap.",
+      fields: [
+        people(4),
+        bots([0, 1, 2, 3, 5], 3),
+        level,
+        PACE,
+        { key: "rule", label: "slap", options: { pairs: "the same twice", sevens: "and what makes 7" }, first: "pairs" },
+      ],
+      cast: 5,
+      song: "sneaky",
+      load: () => import("./pile.js"),
+    },
+    flies: {
+      label: "flies",
+      about: "They’re all over my paper. Slap as many as you can before the time is up. The gold ones are worth ten, the fat ones take three slaps, and leave the wasps alone.",
+      share: "Everybody sees the same flies in the same places, and the quickest hand gets them.",
+      hint: (count, { usesTouch }) =>
+        count > 1 ? (usesTouch ? "Everybody has their own half." : "WASD and space on one side, arrows and enter on the other.") : "Don’t slap the wasps, the ones with stripes and a thin waist.",
+      fields: [people(2), bots([0, 1, 2, 3, 5], 2), level, { key: "long", label: "time", options: { 45: "45 s", 60: "60 s", 90: "90 s" }, first: "60" }],
+      isAlone: true,
+      cast: 3,
+      song: "bouncy",
+      load: () => import("./flies.js"),
+    },
+  },
+  toy: Object.assign(board, {
+    name: "picture",
+    about: "Pick a picture. Press anywhere on it and a big cartoon hand slaps that spot. Hold before you let go and it hits harder. Your picture never leaves this device.",
+  }),
 });

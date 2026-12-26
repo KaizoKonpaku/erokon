@@ -1,8 +1,11 @@
 // Shared by the games where you bring a picture and press on it. Takes the picture
-// in, shows it, and keeps track of where the next press will land.
+// in, shows it, and keeps track of where the next press will land. Until there is one, a sheet of
+// paper shows what happens.
 // Positions run from 0 to 1 along the picture's longest side.
 import { focusOn, go, setControls } from "./controls.js";
+import { drawPaper } from "./paper.js";
 import { cantOpen, onPictures, readPicture } from "./pictures.js";
+import { holdStill, reducedMotion, rollIn } from "./site.js";
 
 const find = (selector) => document.querySelector(selector);
 
@@ -25,16 +28,30 @@ const GLIDE = 0.6;
 const GLIDE_AFTER_MS = 180;
 // How much scrolling changes the size by one. One notch of a mouse wheel is about 100.
 const SCROLL_PER_SIZE = 50;
+const MOST_FINGERS = 5;
+
+const PAPER = { name: "paper.png", type: "image/png" };
+// Where the paper gets pressed when nobody does it, as parts of its width and height. The logo
+// stands in the corner that's missing.
+const SPOTS = [
+  [0.36, 0.36],
+  [0.7, 0.3],
+  [0.5, 0.6],
+  [0.26, 0.7],
+];
+// How long it waits after somebody pressed on it themselves.
+const REST_MS = 1500;
 
 // `start` makes the thing that draws the picture. It runs once, on the first picture.
-// With `pinch`, a second finger turns the press into one between the two fingers.
-export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch = false }) => {
-  const canvas = find("canvas");
+// With `pinch`, a second finger turns the press into one between all the fingers.
+// `tugs` is how far the paper gets pulled when nobody is there to do it.
+export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch = false, tugs = 0 }) => {
+  const canvas = find(".board canvas");
   const ring = find(".ring");
   const size = find("[data-size]");
   const hint = find(".tools__hint").textContent;
   const input = find("#picture");
-  // Where each finger is, for pinching.
+  // Where each finger is and where it started, for pinching.
   const fingers = new Map();
   // The mouse, pen or finger that is pressing. The latest one wins.
   let holder = null;
@@ -43,7 +60,11 @@ export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch
 
   const board = {
     open: false,
-    // Where two fingers started and where they are now, while there are two.
+    // Whether there's only the paper so far. It always springs back.
+    demo: false,
+    // Whether it's being pressed without anybody there.
+    alone: false,
+    // Where the fingers started and where they are now, while there are two or more.
     pinch: null,
     // How hard the press is. Pens and triggers can tell, everything else counts as 1.
     force: 1,
@@ -99,24 +120,49 @@ export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch
     moveTo(x, y);
   };
 
-  const followFingers = () => {
-    const [one, two] = [...fingers.values()];
-    const now = {
-      x: (one.x + two.x) / 2,
-      y: (one.y + two.y) / 2,
-      gap: Math.max(0.02, Math.hypot(two.x - one.x, two.y - one.y)),
-      turn: Math.atan2(two.y - one.y, two.x - one.x),
-    };
-    board.pinch = { startX: now.x, startY: now.y, startGap: now.gap, ...board.pinch, ...now };
+  const getReady = () => {
+    try {
+      painter ??= start(canvas);
+      return true;
+    } catch {
+      board.say("This browser can’t run this one. Try a different browser.");
+      return false;
+    }
+  };
+
+  const put = (picture, file) => {
+    const longest = Math.max(picture.width, picture.height);
+    board.width = picture.width / longest;
+    board.height = picture.height / longest;
+    canvas.style.setProperty("--ratio", picture.width / picture.height);
+    show(picture, file);
+    find(".board").dataset.live = "";
+  };
+
+  const open = (picture, file) => {
+    const isFirst = !board.open;
+    if (board.demo) release();
+    board.demo = board.alone = false;
+    board.open = true;
+    find("[data-intro]").hidden = true;
+    find("[data-another]").hidden = false;
+    find("[data-foot]").textContent = "stays on this device";
+    find(".tools").hidden = false;
+    find(".board").removeAttribute("aria-hidden");
+    canvas.tabIndex = 0;
+    showRing(false);
+    put(picture ?? layPaper(), file);
+    if (!reducedMotion.matches) canvas.animate({ opacity: [0, 1] }, { duration: 420, easing: "ease-out" });
+    if (isFirst) rollIn(find(".tools"), "top");
+    board.say(hint);
+    moveTo(board.width / 2, board.height / 2);
+    canvas.focus({ preventScroll: true });
   };
 
   const take = async ([file]) => {
-    try {
-      painter ??= start(canvas);
-    } catch {
-      board.say("This browser can’t run this one. Try a different browser.");
-      return;
-    }
+    // Dropped while something else is going on.
+    if (!board.open && find("[data-intro]").hidden) return;
+    if (!getReady()) return;
     let picture;
     try {
       picture = await readPicture(file, painter.longestSide);
@@ -124,24 +170,118 @@ export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch
       board.say(cantOpen(file.name));
       return;
     }
-
-    find("[data-intro]").hidden = true;
-    find(".mark").hidden = true;
-    find(".tools").hidden = false;
-    find(".board").hidden = false;
-    find("[data-another]").hidden = false;
-    find("[data-foot]").textContent = "stays on this device";
-
-    const longest = Math.max(picture.width, picture.height);
-    board.width = picture.width / longest;
-    board.height = picture.height / longest;
-    board.open = true;
-    canvas.style.setProperty("--ratio", picture.width / picture.height);
-    show(picture, file);
-    board.say(hint);
-    moveTo(board.width / 2, board.height / 2);
-    canvas.focus({ preventScroll: true });
+    board.arrive?.();
+    open(picture, file);
   };
+
+  holdStill(canvas, () => painter?.draw(performance.now()));
+
+  // --- without a picture ---
+
+  // As much paper as there's room for: next to the text, or everywhere once the text is gone.
+  const layPaper = () => {
+    const box = find(".board");
+    const { paddingLeft, paddingTop } = getComputedStyle(box);
+    const room = board.open ? find(".stage") : box;
+    const width = room.clientWidth - 2 * parseFloat(paddingLeft);
+    const height = room.clientHeight - 2 * parseFloat(paddingTop);
+    return drawPaper(Math.max(1, width), Math.max(1, height), painter.longestSide);
+  };
+  const showPaper = () => {
+    const x = board.x / board.width;
+    const y = board.y / board.height;
+    if (board.alone) release();
+    board.alone = false;
+    put(layPaper(), PAPER);
+    moveTo(x * board.width, y * board.height);
+  };
+
+  // Whoever is there goes first.
+  let isOver = false;
+  let touchedAt = -Infinity;
+  const isTaken = () => isOver || holder !== null || performance.now() - touchedAt < REST_MS;
+  const takeOver = () => {
+    touchedAt = performance.now();
+    if (!board.alone) return;
+    release();
+    board.alone = false;
+    showRing(false);
+  };
+
+  const seconds = (count) => new Promise((done) => setTimeout(done, count * 1000));
+  const nextFrame = () => new Promise(requestAnimationFrame);
+  // The ring goes over to a spot in its own time. Says whether it got there.
+  const glideTo = async (x, y, time) => {
+    const from = { x: board.x, y: board.y };
+    const startedAt = performance.now();
+    for (let t = 0; t < 1; ) {
+      const now = await nextFrame();
+      if (!board.demo || isTaken()) return false;
+      t = Math.min(1, Math.max(0, (now - startedAt) / (time * 1000)));
+      const part = t * t * (3 - 2 * t);
+      moveTo(from.x + (x - from.x) * part, from.y + (y - from.y) * part);
+    }
+    return true;
+  };
+  // Counts every time it wakes up, so there's never more than one of these.
+  let turn = 0;
+  const showOff = async (mine) => {
+    for (let i = 0; board.demo && mine === turn; ) {
+      if (isTaken()) {
+        await seconds(0.3);
+        continue;
+      }
+      const [across, down] = SPOTS[i % SPOTS.length];
+      const x = across * board.width;
+      const y = down * board.height;
+      i += 1;
+      showRing(true);
+      if (!(await glideTo(x, y, 0.8))) continue;
+      board.alone = true;
+      board.force = 1;
+      press();
+      if (!(await glideTo(x + (across < 0.5 ? tugs : -tugs), y + 0.4 * tugs, 0.9))) continue;
+      release();
+      board.alone = false;
+      showRing(false);
+      await seconds(1.5);
+    }
+  };
+  board.wake = async () => {
+    const mine = (turn += 1);
+    find(".board").hidden = false;
+    await window.inPlace;
+    if (board.open || mine !== turn || !getReady()) return;
+    board.demo = true;
+    showPaper();
+    if (reducedMotion.matches) return;
+    await seconds(0.6);
+    showOff(mine);
+  };
+  // There's something else to look at.
+  board.sleep = () => {
+    turn += 1;
+    if (board.alone) release();
+    board.demo = board.alone = false;
+    find(".board").hidden = true;
+  };
+  // Back to the page it started with.
+  board.leave = () => {
+    release();
+    board.open = false;
+    find(".tools").hidden = true;
+    find("[data-intro]").hidden = false;
+    find("[data-another]").hidden = true;
+    find("[data-foot]").textContent = "made by kon";
+    find(".board").setAttribute("aria-hidden", "true");
+    canvas.tabIndex = -1;
+    showRing(false);
+    board.wake();
+    find("[data-choose]:not([data-another])").focus({ preventScroll: true });
+  };
+  find("[data-leave]").addEventListener("click", board.leave);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => board.demo && showPaper());
+  find("[data-paper]").addEventListener("click", () => getReady() && open(null, PAPER));
 
   const measureForce = ({ pointerType, pressure }) => {
     // A pen that can't feel pressure always says 0.5.
@@ -158,16 +298,23 @@ export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch
   canvas.addEventListener("pointerdown", (event) => {
     // Other buttons, the eraser end and the side button of a pen do nothing.
     if (event.button !== 0) return;
+    if (board.demo) takeOver();
     if (!fingers.size) endPinch();
-    if (event.pointerType === "touch") fingers.set(event.pointerId, placeOf(event));
-    if (pinch && fingers.size > 2) return;
+    if (event.pointerType === "touch") {
+      const { x, y } = placeOf(event);
+      fingers.set(event.pointerId, { startX: x, startY: y, x, y });
+    }
+    if (pinch && fingers.size > MOST_FINGERS) return;
 
     canvas.setPointerCapture(event.pointerId);
     measureForce(event);
-    if (pinch && fingers.size === 2) {
-      press();
-      followFingers();
-      showRing(false);
+    if (pinch && fingers.size > 1) {
+      if (!board.pinch) {
+        for (const finger of fingers.values()) Object.assign(finger, { startX: finger.x, startY: finger.y });
+        press();
+        showRing(false);
+      }
+      board.pinch = [...fingers.values()];
       return;
     }
     if (holder !== null) release();
@@ -176,12 +323,13 @@ export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch
     showRing(true);
     press();
   });
+  canvas.addEventListener("pointerenter", ({ pointerType }) => {
+    isOver = pointerType !== "touch";
+    if (board.demo) takeOver();
+  });
   canvas.addEventListener("pointermove", (event) => {
-    if (fingers.has(event.pointerId)) fingers.set(event.pointerId, placeOf(event));
-    if (board.pinch) {
-      if (fingers.size === 2) followFingers();
-      return;
-    }
+    if (fingers.has(event.pointerId)) Object.assign(fingers.get(event.pointerId), placeOf(event));
+    if (board.pinch) return;
     // Only a mouse or a pen can move over the picture without pressing.
     const isHolding = event.pointerId === holder;
     if (!isHolding && (holder !== null || event.pointerType === "touch")) return;
@@ -192,6 +340,7 @@ export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch
   for (const ending of ["pointerup", "pointercancel"]) {
     canvas.addEventListener(ending, (event) => {
       const wasFinger = fingers.delete(event.pointerId);
+      touchedAt = performance.now();
       if (board.pinch && wasFinger) {
         endPinch();
         return;
@@ -202,7 +351,13 @@ export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch
       if (wasFinger) showRing(false);
     });
   }
-  canvas.addEventListener("pointerleave", () => showRing(false));
+  canvas.addEventListener("pointerleave", () => {
+    isOver = false;
+    touchedAt = performance.now();
+    showRing(false);
+  });
+  // Pressing on the paper doesn't take the keyboard away from the buttons.
+  canvas.addEventListener("mousedown", (event) => board.demo && event.preventDefault());
   // A long press would otherwise open the browser's picture menu.
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
@@ -228,14 +383,13 @@ export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch
     }
     if (holder !== null || fingers.size) return;
     const { x, y, radius } = board;
-    const startGap = radius / 0.85;
     if (!board.pinch) {
       spread = 1;
       board.force = 1;
       press();
     }
     spread = Math.min(2.5, Math.max(0.3, spread * factor));
-    board.pinch = { startX: x, startY: y, x, y, startGap, gap: startGap * spread, turn: 0 };
+    board.pinch = [-radius, radius].map((side) => ({ startX: x + side, startY: y, x: x + side * spread, y }));
     clearTimeout(spreadEnds);
     spreadEnds = setTimeout(endPinch, 350);
   };
@@ -243,6 +397,7 @@ export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch
   canvas.addEventListener(
     "wheel",
     (event) => {
+      if (!board.open) return;
       event.preventDefault();
       // Scrolling is measured in pixels, lines or pages. Holding shift turns it sideways.
       const unit = [1, 33, 300][event.deltaMode];
@@ -262,7 +417,7 @@ export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch
   });
   canvas.addEventListener("gesturechange", (event) => {
     event.preventDefault();
-    if (fingers.size) return;
+    if (fingers.size || !board.open) return;
     pinchBy(event.scale / lastScale);
     lastScale = event.scale;
   });
@@ -389,7 +544,7 @@ export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch
       },
       release,
       resize,
-      leave: () => focusOn(find(".tools button:enabled")),
+      leave: () => focusOn(find(".tools button:enabled, .bar--end button:not([hidden])")),
       usedPad() {
         if (board.open && !showedPadHint) {
           showedPadHint = true;
@@ -399,7 +554,7 @@ export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch
     },
     back() {
       if (board.open) focusOn(canvas);
-      else find('.bar a[href="./"]').click();
+      else find(".bar__home").click();
     },
   });
 
@@ -411,6 +566,11 @@ export const setUpBoard = ({ start, show, press, release, move = () => {}, pinch
   size.addEventListener("change", () => showRing(false));
   // The window or the tools above can change how big the picture is shown.
   new ResizeObserver(() => board.open && placeRing()).observe(canvas);
+  let relaying = 0;
+  new ResizeObserver(() => {
+    clearTimeout(relaying);
+    relaying = setTimeout(() => board.demo && showPaper(), 150);
+  }).observe(find(".board"));
 
   for (const button of document.querySelectorAll("[data-choose]")) {
     button.addEventListener("click", () => {

@@ -10,12 +10,15 @@
     <meta name="description" content="Kon’s site for small things made for fun.">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="icon.png">
+    <link rel="manifest" href="erokon.webmanifest">
     <link rel="stylesheet" href="assets/site.css">
-    <link rel="modulepreload" href="assets/controls.js">
-    <link rel="modulepreload" href="assets/site.js">
+    <script src="assets/first.js"></script>
     <script src="assets/home.js" type="module"></script>
     <script type="speculationrules">
-      { "prerender": [{ "where": { "and": [{ "href_matches": "./*" }, { "not": { "href_matches": ["./suck", "./slingshot", "./whack"] } }] }, "eagerness": "moderate" }] }
+      {
+        "prerender": [{ "where": { "href_matches": ["./", "./suss", "./bulge", "./slap", "./squash"] }, "eagerness": "moderate" }],
+        "prefetch": [{ "where": { "href_matches": ["./suck", "./slingshot", "./whack"] }, "eagerness": "moderate" }]
+      }
     </script>
   </head>
   <body>
@@ -23,8 +26,12 @@
       <h1 class="sr-only">erokon</h1>
 
       <header class="bar">
-        <span>[ ~/erokon ]</span>
-        <button type="button" data-greet>[ what’s this? ]</button>
+        <span><span class="bar__where">[ ~/erokon</span><b class="bar__place"> ]</b></span>
+        <nav class="pager" aria-label="Pages of games">
+          <button type="button" data-turn="-1" aria-label="Previous games">[ <i>←</i> <span>previous</span> ]</button>
+          <span data-count>1/2</span>
+          <button type="button" data-turn="1" aria-label="Next games">[ <span>next</span> <i>→</i> ]</button>
+        </nav>
       </header>
 
       <div class="stage">
@@ -34,112 +41,112 @@
               <h2 class="cell__title"><a href="suss" aria-expanded="false" aria-controls="suss-detail">suss</a></h2>
               <div class="detail" id="suss-detail" hidden>
                 <p class="detail__over">game 1</p>
-                <p class="detail__body">One question, a few answers to choose from and a pile of pictures. Guess the right answer for each one, alone or with friends.</p>
-                <p class="detail__aside" data-suss-count>a guessing game</p>
+                <p class="detail__body">One thing on the board doesn’t belong. A bar that leans, a sum that lies, a clock that runs backwards. Spot it before the bots or your friends do.</p>
+                <p class="detail__aside">a wrong guess costs you</p>
                 <div class="buttons">
+                  <a class="button button--main" href="suss">[ play suss <i>→</i> ]</a>
                   <button class="button" type="button" data-shut>[ not now ]</button>
-                  <a class="button button--main" href="suss">[ play suss → ]</a>
-                </div>
-              </div>
-            </div>
-          </section>
-          <section class="cell" data-slot="top-middle" data-game>
-            <div class="cell__inner">
-              <h2 class="cell__title"><a href="bulge" aria-expanded="false" aria-controls="bulge-detail">bulge</a></h2>
-              <div class="detail" id="bulge-detail" hidden>
-                <p class="detail__over">game 2</p>
-                <p class="detail__body">Pick a picture, then press and hold on it. The part you press swells up.</p>
-                <p class="detail__aside">bring your own picture</p>
-                <div class="buttons">
-                  <button class="button" type="button" data-shut>[ not now ]</button>
-                  <a class="button button--main" href="bulge">[ bulge something → ]</a>
                 </div>
               </div>
             </div>
           </section>
           <section class="cell" data-slot="top-right" data-game>
             <div class="cell__inner">
-              <h2 class="cell__title"><a href="slap" aria-expanded="false" aria-controls="slap-detail">slap</a></h2>
-              <div class="detail" id="slap-detail" hidden>
-                <p class="detail__over">game 3</p>
-                <p class="detail__body">Pick a picture, then press a spot on it. A big cartoon hand swings in and slaps it.</p>
-                <p class="detail__aside">sound up for this one</p>
+              <h2 class="cell__title"><a href="bulge" aria-expanded="false" aria-controls="bulge-detail">bulge</a></h2>
+              <div class="detail" id="bulge-detail" hidden>
+                <p class="detail__over">game 2</p>
+                <p class="detail__body">Press on my paper and it swells up. Roll a ball into the other goal with that, or pump up a bubble together and get out before it pops. It works on your own pictures too.</p>
+                <p class="detail__aside">football, but flat</p>
                 <div class="buttons">
+                  <a class="button button--main" href="bulge">[ play bulge <i>→</i> ]</a>
                   <button class="button" type="button" data-shut>[ not now ]</button>
-                  <a class="button button--main" href="slap">[ slap something → ]</a>
-                </div>
-              </div>
-            </div>
-          </section>
-          <section class="cell" data-slot="center-left" data-game>
-            <div class="cell__inner">
-              <h2 class="cell__title"><a href="squash" aria-expanded="false" aria-controls="squash-detail">squash</a></h2>
-              <div class="detail" id="squash-detail" hidden>
-                <p class="detail__over">game 4</p>
-                <p class="detail__body">Pick a picture, then grab a part of it and drag. It squeezes and stretches like rubber.</p>
-                <p class="detail__aside">it jiggles back</p>
-                <div class="buttons">
-                  <button class="button" type="button" data-shut>[ not now ]</button>
-                  <a class="button button--main" href="squash">[ squeeze something → ]</a>
-                </div>
-              </div>
-            </div>
-          </section>
-          <div class="cell" data-slot="center-middle"></div>
-          <section class="cell" data-slot="center-right" data-game>
-            <div class="cell__inner">
-              <h2 class="cell__title"><a href="suck" aria-expanded="false" aria-controls="suck-detail">suck</a></h2>
-              <div class="detail" id="suck-detail" hidden>
-                <p class="detail__over">game 5</p>
-                <p class="detail__body">Make a person, down to the eyelids, then take them to a 3D island. Suck things up with a vacuum, build, drive, swim and fly.</p>
-                <p class="detail__aside">a big one, about 34 MB the first time</p>
-                <div class="buttons">
-                  <button class="button" type="button" data-shut>[ not now ]</button>
-                  <a class="button button--main" href="suck">[ make someone → ]</a>
                 </div>
               </div>
             </div>
           </section>
           <section class="cell" data-slot="bottom-left" data-game>
             <div class="cell__inner">
+              <h2 class="cell__title"><a href="slap" aria-expanded="false" aria-controls="slap-detail">slap</a></h2>
+              <div class="detail" id="slap-detail" hidden>
+                <p class="detail__over">game 3</p>
+                <p class="detail__body">Two cards the same on the pile? Slap it before anybody else does. Then there are the flies on my paper, and you can slap a picture of your own.</p>
+                <p class="detail__aside">sound up for this one</p>
+                <div class="buttons">
+                  <a class="button button--main" href="slap">[ play slap <i>→</i> ]</a>
+                  <button class="button" type="button" data-shut>[ not now ]</button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="cell" data-slot="bottom-right" data-game>
+            <div class="cell__inner">
+              <h2 class="cell__title"><a href="squash" aria-expanded="false" aria-controls="squash-detail">squash</a></h2>
+              <div class="detail" id="squash-detail" hidden>
+                <p class="detail__over">game 4</p>
+                <p class="detail__body">Drop blobs into a jar, and two alike melt into a bigger one. When it’s nearly full, get your hand in there and squash it all down. Or squeeze a picture of your own.</p>
+                <p class="detail__aside">gently or hard, up to you</p>
+                <div class="buttons">
+                  <a class="button button--main" href="squash">[ play squash <i>→</i> ]</a>
+                  <button class="button" type="button" data-shut>[ not now ]</button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="cell" data-slot="top-left" data-game data-warm="assets/suck/lib/three.js assets/suck/lib/rapier.js" hidden>
+            <div class="cell__inner">
+              <h2 class="cell__title"><a href="suck" aria-expanded="false" aria-controls="suck-detail">suck</a></h2>
+              <div class="detail" id="suck-detail" hidden>
+                <p class="detail__over">game 5</p>
+                <p class="detail__body">Make a person, down to the eyelids, then take them to a 3D island. Suck things up with a vacuum, build, drive, swim and fly. Or win the clean-up: whoever gets the most rubbish into the skip.</p>
+                <p class="detail__aside">a big one, about 34 MB the first time</p>
+                <div class="buttons">
+                  <a class="button button--main" href="suck">[ make someone <i>→</i> ]</a>
+                  <button class="button" type="button" data-shut>[ not now ]</button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="cell" data-slot="top-right" data-game data-warm="assets/suck/lib/three.js assets/suck/lib/rapier.js" hidden>
+            <div class="cell__inner">
               <h2 class="cell__title"><a href="slingshot" aria-expanded="false" aria-controls="slingshot-detail">slingshot</a></h2>
               <div class="detail" id="slingshot-detail" hidden>
                 <p class="detail__over">game 6</p>
                 <p class="detail__body">A big 3D slingshot. Shoot people, animals and walking burgers at each other, change everything about them, or bring your own 3D models. You can also make a room and run around in it with friends.</p>
-                <p class="detail__aside">a big one, about 23 MB the first time</p>
+                <p class="detail__aside">a big one, about 26 MB the first time</p>
                 <div class="buttons">
+                  <a class="button button--main" href="slingshot">[ take a shot <i>→</i> ]</a>
                   <button class="button" type="button" data-shut>[ not now ]</button>
-                  <a class="button button--main" href="slingshot">[ take a shot → ]</a>
                 </div>
               </div>
             </div>
           </section>
-          <div class="cell" data-slot="bottom-middle"></div>
-          <section class="cell" data-slot="bottom-right" data-game>
+          <section class="cell" data-slot="bottom-left" data-game data-warm="assets/suck/lib/three.js" hidden>
             <div class="cell__inner">
               <h2 class="cell__title"><a href="whack" aria-expanded="false" aria-controls="whack-detail">whack</a></h2>
               <div class="detail" id="whack-detail" hidden>
                 <p class="detail__over">game 7</p>
-                <p class="detail__body">There are moles living in my keyboard. They come up with a key on their head, and you hit that key on yours before they’re gone.</p>
-                <p class="detail__aside">alone, or two people on one keyboard</p>
+                <p class="detail__body">There are moles living in my keyboard. They come up with a key on their head, and you hit that key on yours before they’re gone. Alone, two people on one keyboard, or everyone in a room.</p>
+                <p class="detail__aside">a phone brings its own keyboard</p>
                 <div class="buttons">
+                  <a class="button button--main" href="whack">[ get them <i>→</i> ]</a>
                   <button class="button" type="button" data-shut>[ not now ]</button>
-                  <a class="button button--main" href="whack">[ get them → ]</a>
                 </div>
               </div>
             </div>
           </section>
+          <div class="cell" data-slot="bottom-right" hidden>
+            <div class="cell__inner"><p class="cell__note">room for more</p></div>
+          </div>
         </div>
 
-        <button class="mark" type="button" data-greet aria-label="About this site">
-          <span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span>
-        </button>
+        <button class="mark" type="button" data-greet aria-label="About this site"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></button>
       </div>
 
       <footer class="bar bar--end">
         <span>made by kon</span>
         <span>7 games so far</span>
       </footer>
+      <p class="sr-only" role="status" data-shown></p>
     </main>
 
     <dialog class="greeting" aria-labelledby="greeting-title">
@@ -148,7 +155,7 @@
         <p class="greeting__over">erokon</p>
         <h2 id="greeting-title" tabindex="-1">I’m Kon</h2>
         <p class="greeting__lead">This is my site for things I make for fun.</p>
-        <p class="greeting__more">There are seven games up: suss, bulge, slap, squash, suck, slingshot and whack. I’ll add more as I make them.</p>
+        <p class="greeting__more">There are seven games up: suss, bulge, slap, squash, suck, slingshot and whack. Play them alone, against bots or with friends. Click the logo in any of them to come back here. I’ll add more as I make them.</p>
       </div>
       <button class="greeting__go" type="button">[ come in ]</button>
     </dialog>

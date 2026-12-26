@@ -87,7 +87,7 @@ export class Player extends Actor {
     this.animator.over(null);
     if (thing.gone || thing.stored) return;
     thing.body.setGravityScale(1, true);
-    if (speed) thing.body.setLinvel(speed, true);
+    if (speed) { thing.body.setLinvel(speed, true); thing.by = this.vacuum.owner; }
   }
 
   sit(thing) {
@@ -127,7 +127,7 @@ export class Player extends Actor {
       for (const thing of this.world.things) {
         if (thing.fixed || thing.stored) continue;
         const spot = new V().copy(thing.body.translation()), to = spot.clone().sub(from);
-        if (to.length() < 1.4 * this.size + thing.round && to.normalize().dot(way) > 0.35) { thing.body.applyImpulseAtPoint(way.clone().setY(way.y + 0.25).multiplyScalar(Math.min(thing.mass, 60 * this.size) * power * 1.3), spot.addScaledVector(way, -thing.round * 0.5), true); landed = true; }
+        if (to.length() < 1.4 * this.size + thing.round && to.normalize().dot(way) > 0.35) { thing.body.applyImpulseAtPoint(way.clone().setY(way.y + 0.25).multiplyScalar(Math.min(thing.mass, 60 * this.size) * power * 1.3), spot.addScaledVector(way, -thing.round * 0.5), true); thing.by = this.vacuum.owner; landed = true; }
       }
       for (const soft of this.world.softs) if (soft.centre.distanceTo(from) < soft.size * 0.7 + 1.2) { soft.kick(from.clone().addScaledVector(way, 1), way.clone().multiplyScalar(13), soft.size * 0.45); noise.squish(); landed = true; }
       if (landed) { noise.punch(); this.kick = 0.6; this.onRumble?.(0.6); }

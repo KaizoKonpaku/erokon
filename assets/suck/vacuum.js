@@ -8,9 +8,11 @@ const paint = (color, options = {}) => new THREE.MeshPhysicalMaterial({ color, r
 const part = (geometry, material, x = 0, y = 0, z = 0, rx = 0) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); mesh.rotation.x = rx; mesh.castShadow = true; return mesh; };
 
 export class Vacuum {
-  constructor(world, player) {
-    Object.assign(this, { world, player, tank: [], going: new Set(), power: 1, wait: 0, drag: new Map(), out: false, strength: 0 });
-    const red = paint("#d8322a"), dark = paint("#1b1c1f", { roughness: 0.6 }), steel = new THREE.MeshPhysicalMaterial({ color: "#c9ccd0", metalness: 1, roughness: 0.25 });
+  // Somebody else's is another colour and doesn't make a noise. most is how much fits into the tank, far is
+  // how far it pulls at most, only says what it takes, and owner is who gets the points for what it shoots.
+  constructor(world, player, { isMine = true, colour = "#d8322a", most = Infinity, far = Infinity, only = null, owner = null } = {}) {
+    Object.assign(this, { world, player, isMine, most, far, only, owner, tank: [], going: new Set(), power: 1, wait: 0, drag: new Map(), out: false, strength: 0 });
+    const red = paint(colour), dark = paint("#1b1c1f", { roughness: 0.6 }), steel = new THREE.MeshPhysicalMaterial({ color: "#c9ccd0", metalness: 1, roughness: 0.25 });
     this.gun = new THREE.Group();
     const flare = new THREE.LatheGeometry([[0.028, 0], [0.032, 0.1], [0.05, 0.2], [0.095, 0.29], [0.1, 0.3], [0.09, 0.295], [0.044, 0.2], [0.024, 0.1]].map(([r, y]) => new THREE.Vector2(r, y)), 40).rotateX(Math.PI / 2);
     this.gun.add(part(new THREE.CapsuleGeometry(0.042, 0.16, 8, 24).rotateX(Math.PI / 2), red, 0, 0.02, 0.02), part(flare, dark, 0, 0.02, 0.12), part(new THREE.TorusGeometry(0.097, 0.008, 12, 40), steel, 0, 0.02, 0.418), part(new THREE.BoxGeometry(0.026, 0.1, 0.035), dark, 0, -0.04, 0, 0.25), part(new THREE.CylinderGeometry(0.02, 0.02, 0.03, 20).rotateX(Math.PI / 2), steel, 0, 0.02, -0.13));
@@ -40,7 +42,8 @@ export class Vacuum {
     else { this.gun.removeFromParent(); this.hose.removeFromParent(); this.pack.removeFromParent(); this.stop(); }
   }
 
-  stop() { this.strength = 0; noise.keep("suck", 0); noise.keep("air", 0); }
+  stop() { this.strength = 0; if (this.isMine) { noise.keep("suck", 0); noise.keep("air", 0); } }
+  get isFull() { return this.tank.length + this.going.size >= this.most; }
 
   // Holds the gun in the hand and points it at the target.
   aim(target) {
@@ -59,7 +62,7 @@ export class Vacuum {
     this.hose.geometry = tube;
   }
 
-  get reach() { return 9 + this.power * 7; }
+  get reach() { return Math.min(this.far, 9 + this.power * 7); }
 
   inCone(spot, wide = 0.83) {
     const to = spot.clone().sub(this.from), far = to.length();
@@ -67,9 +70,10 @@ export class Vacuum {
   }
 
   suck(delta) {
-    const { world, from, way, reach, player } = this, { bits } = world;
+    if (this.isFull) { if (this.strength) this.stop(); this.onFull?.(); return; }
+    const { world, from, way, reach, player, only } = this, { bits } = world;
     this.strength = Math.min(1, this.strength + delta * 3);
-    noise.keep("suck", 0.16 * this.strength, 900 + this.going.size * 300 + this.power * 60);
+    if (this.isMine) noise.keep("suck", 0.16 * this.strength, 900 + this.going.size * 300 + this.power * 60);
     const pull = (body, mass, far) => {
       const p = body.translation(), v = body.linvel(), to = from.clone().sub(p).normalize(), along = v.x * to.x + v.y * to.y + v.z * to.z;
       const force = (26 + 70 * (1 - far / reach)) * Math.sqrt(this.power) * this.strength * delta, calm = Math.min(1, delta * 5);
@@ -78,14 +82,17 @@ export class Vacuum {
     };
     for (const thing of [...world.things]) {
       if (thing.stored || thing.swallowing || thing === player.riding || thing.stuck) continue;
+      if (only && !only(thing)) continue;
       if (thing.fixed && !(thing.yours && this.power > 2)) continue;
       const far = this.inCone(new V().copy(thing.body.translation()));
       if (!far) continue;
       if (thing.fixed) { thing.fixed = false; thing.body.setBodyType(0, true); }
       pull(thing.body, thing.mass, far);
-      if (far < 0.75 + thing.round * 0.75 + this.power * 0.2) this.swallow(thing);
+      // Only shooting it somewhere counts, not dragging it there.
+      thing.by = null;
+      if (far < 0.75 + thing.round * 0.75 + this.power * 0.2 && !this.isFull) this.swallow(thing);
     }
-    for (const person of [...world.people]) {
+    for (const person of only ? [] : [...world.people]) {
       if (person === player || person.held) continue;
       const middle = person.middle(), far = this.inCone(middle);
       if (!far) { this.drag.delete(person); continue; }
@@ -96,7 +103,7 @@ export class Vacuum {
       for (const { body } of person.ragdoll.parts) pull(body, body.mass(), far);
       if (far < 1.25 + this.power * 0.25) this.swallowPerson(person);
     }
-    for (const soft of [...world.softs]) {
+    for (const soft of only ? [] : [...world.softs]) {
       const near = soft.pull(from, way, reach * 1.2, 75 * this.power, delta);
       const time = near > 0.86 ? (this.drag.get(soft) ?? 0) + delta * this.power : Math.max(0, (this.drag.get(soft) ?? 0) - delta);
       this.drag.set(soft, time);
@@ -112,8 +119,7 @@ export class Vacuum {
   // Shrinks into the nozzle first, then lands in the tank.
   shrink(object, done) {
     const start = object.position.clone(), size = object.scale.clone(), job = { time: 0 };
-    noise.gulp();
-    this.player.kick = 0.5;
+    if (this.isMine) { noise.gulp(); this.player.kick = 0.5; }
     job.step = (delta) => {
       job.time += delta / 0.2;
       const t = Math.min(1, job.time);
@@ -185,11 +191,10 @@ export class Vacuum {
     const item = this.tank.pop(), { world, way, from } = this;
     if (!item) return false;
     const fast = way.clone().multiplyScalar(15 + this.power * 6).add(this.player.speed);
-    noise.spit();
-    this.player.kick = 1;
+    if (this.isMine) { noise.spit(); this.player.kick = 1; }
     if (item.thing) {
       const { thing } = item, at = from.clone().addScaledVector(way, thing.round + 0.25);
-      Object.assign(thing, { stored: false, swallowing: false });
+      Object.assign(thing, { stored: false, swallowing: false, by: this.owner });
       world.scene.add(thing.mesh);
       thing.body.setEnabled(true);
       thing.body.setTranslation(at, true);
@@ -199,6 +204,7 @@ export class Vacuum {
       const { person } = item;
       person.person.scale.setScalar(item.size);
       person.held = null;
+      person.by = this.owner;
       person.fromTank = true;
       person.body.setEnabled(true);
       person.collider.setSensor(false);

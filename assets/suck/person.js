@@ -21,6 +21,20 @@ export const loadKit = async () => {
   return { moves, body, sliders, spots, masks: { makeup, hair, paint } };
 };
 
+// All the files that somebody who looks like this is made of.
+const piecesOf = ({ kind, skin, hair: style, outfit, shoes, brows, eyes }) => {
+  const shape = (name) => loadPack(`people/shape/${name}.gz`);
+  const picture = (name, colour) => loadPicture(`people/look/${name}.webp`, { colour });
+  const [tone, number] = SKINS[skin], hair = HAIR[style], bumpy = !PLAIN.has(outfit);
+  return [
+    shape(`base-${kind}`), shape(outfit), shape(shoes), hair[1] && shape(style), shape(brows), shape("eyelashes01"), shape("low-poly"),
+    picture(`${tone}_${kind}_diffuse${number}`), picture(`${outfit}_diffuse`), bumpy ? picture(`${outfit}_normal`, false) : null, bumpy ? picture(`${outfit}_ao`, false) : null,
+    picture(`${shoes}_diffuse`), hair[1] && picture(hair[1]), picture(brows), picture("eyelashes01"), picture(`${eyes}_eye`),
+  ];
+};
+// Sets them off early, for somebody who's about to turn up.
+export const expect = async (look) => { await Promise.allSettled(piecesOf(look)); };
+
 // How much of each stored body goes into this one.
 const mixOf = (look) => {
   const total = look.face.reduce((sum, part) => sum + part, 0) || 1;
@@ -199,18 +213,8 @@ export class Person extends THREE.Group {
 
   // Loads whatever this look needs, then builds, shapes and colours it.
   async dress(look) {
-    const ticket = (this.ticket += 1);
-    const shape = (name) => loadPack(`people/shape/${name}.gz`);
-    const picture = (name, colour) => loadPicture(`people/look/${name}.webp`, { colour });
-    const [tone, number] = SKINS[look.skin];
-    const style = look.hair;
-    const hair = HAIR[style];
-    const bumpy = !PLAIN.has(look.outfit);
-    const [base, outfit, shoes, locks, brows, lashes, eyes, skinMap, outfitMap, outfitBumps, outfitShade, shoesMap, hairMap, browMap, lashMap, eyeMap, print] = await Promise.all([
-      shape(`base-${look.kind}`), shape(look.outfit), shape(look.shoes), hair[1] && shape(style), shape(look.brows), shape("eyelashes01"), shape("low-poly"),
-      picture(`${tone}_${look.kind}_diffuse${number}`), picture(`${look.outfit}_diffuse`), bumpy ? picture(`${look.outfit}_normal`, false) : null, bumpy ? picture(`${look.outfit}_ao`, false) : null,
-      picture(`${look.shoes}_diffuse`), hair[1] && picture(hair[1]), picture(look.brows), picture("eyelashes01"), picture(`${look.eyes}_eye`), printOf(look.picture, look.shirtSecond),
-    ]);
+    const ticket = (this.ticket += 1), style = look.hair, hair = HAIR[style];
+    const [base, outfit, shoes, locks, brows, lashes, eyes, skinMap, outfitMap, outfitBumps, outfitShade, shoesMap, hairMap, browMap, lashMap, eyeMap, print] = await Promise.all([...piecesOf(look), printOf(look.picture, look.shirtSecond)]);
     if (this.ticket !== ticket) return false;
     Object.assign(this, { look: { ...look }, base, maps: { skinMap, eyeMap, print } });
 

@@ -90,8 +90,9 @@ export class Effects {
       puff.mesh.visible = true;
     }
   }
-  pop(text, at, { big = false, tone = "" } = {}) {
-    const element = make("p", { className: `pop${big ? " pop--big" : ""}${tone ? ` pop--${tone}` : ""}` }, make("span", {}, text));
+  pop(text, at, { big = false, tone = "", colour = "" } = {}) {
+    const element = make("p", { className: `pop${big ? " pop--big" : ""}${tone ? ` pop--${tone}` : ""}${colour ? " pop--theirs" : ""}` }, make("span", {}, text));
+    if (colour) { const { r, g, b } = new THREE.Color(colour); element.style.setProperty("--theirs", colour); element.style.setProperty("--on-theirs", 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? "#101010" : "#fff"); }
     this.box.append(element);
     this.words.push({ element, at: at.clone(), time: 0 });
     if (this.words.length > 12) this.words.shift().element.remove();

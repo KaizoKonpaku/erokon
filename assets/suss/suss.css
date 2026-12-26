@@ -96,6 +96,11 @@
   cursor: default;
 }
 
+/* The answers come in one after the other. */
+.options .option {
+  animation: rise 320ms calc(var(--i, 8) * 35ms) cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
 .option[data-result="missed"] {
   background: var(--hatch);
 }
@@ -129,30 +134,124 @@
   display: none;
 }
 
+.progress__word {
+  margin-right: 0.7em;
+}
+
+/* With a lot of players it's the end of the list that goes. */
+.bar--end {
+  flex-wrap: nowrap;
+}
+
+.bar--end > :first-child {
+  flex: none;
+}
+
+.bar__side {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
 .score {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Centred while it fits, scrolls from the top once it doesn't. */
-.sheet {
-  justify-content: flex-start;
+/* Next to the start: a round that plays itself. */
+.demo {
+  --around: 6rem;
+  position: absolute;
+  inset: 0 0 0 var(--sheet);
+  display: grid;
+  container-type: size;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  place-content: center;
+  place-items: center;
+  gap: 0.75rem;
+  padding: clamp(1rem, 4vw, 3rem);
+  /* Clear of the mark in the corner. */
+  padding-bottom: 10.5rem;
+  overflow: hidden;
+  background: var(--panel);
 }
 
-.sheet__title {
-  max-width: 100%;
-  margin-top: auto;
-  overflow-wrap: anywhere;
+.demo > * {
+  /* As big as fits next to each other. */
+  width: min(100cqw, max(100cqh - var(--around), 14rem), 26rem);
 }
 
-.sheet .detail {
-  margin-bottom: auto;
+/* What it asks about: the six bars, and most of the time something is wrong with one of them. */
+.demo__picture {
+  display: flex;
+  width: min(100cqw, 100cqh - var(--around), 26rem);
+  aspect-ratio: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 3%;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background:
+    linear-gradient(90deg, var(--line-soft) 1px, transparent 0) -1px -1px / 24px 24px,
+    linear-gradient(var(--line-soft) 1px, transparent 0) -1px -1px / 24px 24px,
+    var(--paper);
+  animation: rise 560ms calc(var(--wait) + 200ms) cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.demo__picture i {
+  width: 8.5%;
+  height: 46%;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  transform-origin: 0 100%;
+}
+
+.demo__picture i:nth-child(n + 4),
+.demo__picture[data-odd="full"] i:nth-child(2) {
+  background: var(--ink);
+}
+
+.demo__picture[data-odd="lean"] i:last-child {
+  rotate: 13deg;
+}
+
+.demo__picture[data-odd="gone"] i:nth-child(4) {
+  visibility: hidden;
+}
+
+.demo__picture[data-odd="low"] i:nth-child(3) {
+  scale: 1 0.62;
+}
+
+.demo p {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.demo p::before {
+  content: "# ";
+}
+
+.demo__options {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.demo .option {
+  min-height: 2.9rem;
+  padding: 0.3rem;
+  cursor: default;
+  font-size: 0.78rem;
 }
 
 .players {
   display: grid;
-  gap: 1rem;
+  gap: 0.75rem;
+  padding-top: 1rem;
 }
 
 .players__count {
@@ -239,6 +338,10 @@
 }
 
 @media (max-width: 640px) {
+  .progress__word {
+    display: none;
+  }
+
   .ask {
     min-height: 4.5rem;
     padding: 0.75rem;
@@ -263,13 +366,453 @@
     min-height: 3.5rem;
     padding-inline: 0.6rem;
   }
+}
 
-  /* The names need the room more than the mark does. */
-  .sheet[data-setup] {
-    padding-bottom: 1rem;
+/* On a phone on its side, the question and the answers go next to the picture. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .frame:has(> .ask:not([hidden])) {
+    display: grid;
+    grid-template:
+      "top top" auto
+      "ask stage" auto
+      "options stage" minmax(0, 1fr)
+      "end end" auto / minmax(15rem, 2fr) 3fr;
   }
 
-  .sheet[data-setup]:not([hidden]) ~ .mark {
+  .frame > .bar {
+    grid-area: top;
+  }
+
+  .frame > .bar--end {
+    grid-area: end;
+  }
+
+  .ask {
+    min-height: 0;
+    flex-wrap: wrap;
+    grid-area: ask;
+    gap: 0.6rem;
+    padding: 0.75rem;
+    border-right: 1px solid var(--line);
+  }
+
+  .frame > .stage {
+    min-height: 0;
+    grid-area: stage;
+  }
+
+  .options {
+    max-height: none;
+    align-content: start;
+    grid-area: options;
+    grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+    border-top: 0;
+    border-right: 1px solid var(--line);
+  }
+
+  .option {
+    min-height: 3.2rem;
+    padding-inline: 0.5rem;
+    font-size: 0.8rem;
+  }
+}
+
+/* On a phone only the picture and the answers fit above the page. */
+@media (max-width: 760px), (max-width: 1100px) and (orientation: portrait) {
+  .demo {
+    inset: 0 0 var(--above-sheet, var(--sheet-high));
+    padding: 0.75rem;
+  }
+}
+
+@media (max-width: 760px), (max-height: 480px) {
+  .demo {
+    --around: 2.9rem;
+    padding: 0.75rem;
+  }
+
+  .demo p {
     display: none;
+  }
+
+  .demo .option {
+    min-height: 2.1rem;
+    font-size: 0.68rem;
+  }
+}
+
+.quiz__buttons:not([hidden]) {
+  display: contents;
+}
+
+/* ---- which one's suss. Everybody on this screen has a desk with a board on it. */
+.odd {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  padding: 0.9rem;
+  gap: 0.9rem;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+/* The list with everybody's points is on the left. */
+.odd.is-split {
+  padding-left: 13rem;
+}
+
+.desk {
+  display: grid;
+  min-height: 0;
+  gap: 0.6rem;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  justify-items: center;
+}
+
+.desk__asks {
+  min-height: 1.5em;
+  padding: 0 0.4em;
+  margin: 0;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: clamp(1rem, 2.6cqw, 1.5rem);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* How much time is left. */
+.desk__left {
+  width: min(100%, 20rem);
+  height: 0.25rem;
+  background: var(--ink);
+  transform-origin: 0 50%;
+}
+
+.desk__room {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  container-type: size;
+  place-items: center;
+}
+
+.desk__name {
+  padding: 0 0.6rem;
+  border-bottom: 0.25rem solid var(--theirs);
+  margin: 0;
+  background: var(--paper);
+  font-size: 0.75rem;
+}
+
+.desk__grid {
+  --gap: clamp(0.3rem, 1.4cqmin, 0.7rem);
+  --flat: 1;
+  --tile: min(
+    (100cqw - (var(--columns) - 1) * var(--gap)) / var(--columns),
+    (100cqh - (var(--rows) - 1) * var(--gap)) / var(--rows) / var(--flat),
+    10.5rem
+  );
+  display: grid;
+  gap: var(--gap);
+  grid-auto-rows: calc(var(--tile) * var(--flat));
+  grid-template-columns: repeat(var(--columns), var(--tile));
+}
+
+.desk__grid.is-flat {
+  --flat: 0.42;
+}
+
+.tile {
+  position: relative;
+  display: grid;
+  border: 1px solid var(--ink-soft);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--tile);
+  line-height: 1;
+  place-items: center;
+  translate: calc(var(--moved, 0) * (var(--tile) + var(--gap))) 0;
+  transition:
+    translate var(--long, 0s) ease-in-out,
+    opacity 160ms calc(var(--i) * 9ms) ease,
+    scale 260ms calc(var(--i) * 9ms) cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.is-away .tile {
+  opacity: 0;
+  scale: 0.7;
+}
+
+.is-blank .tile > * {
+  visibility: hidden;
+}
+
+.tile.is-shade {
+  border: 0;
+  background: var(--shade);
+}
+
+/* Where the keys or a controller are. */
+.tile.is-at {
+  z-index: 1;
+  outline: 0.25rem solid var(--ink);
+  outline-offset: 0.15rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stage[data-state="on"] .desk:not(.is-over) .tile:hover {
+    outline: 0.15rem solid var(--ink);
+    outline-offset: 0.1rem;
+  }
+}
+
+.tile:is(.is-right, .is-answer) {
+  z-index: 1;
+  outline: 0.3rem solid #ffc93c;
+  outline-offset: 0.1rem;
+}
+
+.tile:is(.is-right, .is-answer):not(.is-shade, :has(.tile__cup)) {
+  background: #ffc93c;
+  color: #101010;
+  --ink: #101010;
+  --paper: #ffc93c;
+}
+
+.tile.is-wrong {
+  background: var(--hatch), var(--paper);
+}
+
+.tile.is-wrong.is-shade {
+  opacity: 0.4;
+}
+
+.is-over .tile:not(.is-answer) {
+  opacity: 0.25;
+  transition-delay: 0s;
+}
+
+/* The wrong one: nothing works for a moment. */
+.is-locked .desk__grid {
+  opacity: 0.45;
+  animation: shiver 260ms linear 3;
+}
+
+.tile__bars {
+  display: flex;
+  width: 0.68em;
+  height: 0.44em;
+  gap: 0.045em;
+}
+
+.tile__bars i {
+  flex: 1;
+  border: max(1.5px, 0.014em) solid var(--ink);
+  transform-origin: 0 100%;
+}
+
+.tile__bars .is-full,
+.tile__bars[data-odd="full"] i:nth-child(2),
+.tile__bars[data-odd="swap"] i:nth-child(3) {
+  background: var(--ink);
+}
+
+.tile__bars[data-odd="hollow"] i:nth-child(5),
+.tile__bars[data-odd="swap"] i:nth-child(4) {
+  background: transparent;
+}
+
+.tile__bars[data-odd="lean"] i:last-child {
+  rotate: 13deg;
+}
+
+.tile__bars[data-odd="gone"] i:nth-child(4) {
+  visibility: hidden;
+}
+
+.tile__bars[data-odd="low"] i:nth-child(3) {
+  scale: 1 0.66;
+}
+
+.tile__text {
+  font-size: 0.165em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tile__glyph {
+  font-size: 0.6em;
+  font-weight: 600;
+}
+
+.tile__glyph.is-mirrored {
+  scale: -1 1;
+}
+
+/* A clock with one hand. */
+.tile__hand {
+  position: relative;
+  width: 0.6em;
+  height: 0.6em;
+  border: max(2px, 0.03em) solid var(--ink);
+  border-radius: 50%;
+  animation: turn 2.6s linear infinite;
+}
+
+.tile__hand::after {
+  position: absolute;
+  bottom: 50%;
+  left: 50%;
+  width: 0.06em;
+  height: 0.24em;
+  background: var(--ink);
+  content: "";
+  translate: -50% 0;
+}
+
+@keyframes turn {
+  from {
+    rotate: var(--start);
+  }
+
+  to {
+    rotate: calc(var(--start) + 360deg);
+  }
+}
+
+.tile__beat {
+  width: 0.26em;
+  height: 0.26em;
+  background: var(--ink);
+  animation: hop 450ms ease-in-out infinite alternate;
+}
+
+@keyframes hop {
+  from {
+    translate: 0 -0.2em;
+  }
+
+  to {
+    translate: 0 0.2em;
+  }
+}
+
+.tile:has(.tile__cup) {
+  border: 0;
+  background: var(--ink);
+}
+
+.tile__cup {
+  width: 0.4em;
+  height: 0.4em;
+  border-radius: 50%;
+  background: #ffc93c;
+  opacity: 0;
+  scale: 0.4;
+  transition:
+    opacity 180ms ease,
+    scale 180ms ease;
+}
+
+:is(.is-marked, .is-right, .is-answer) > .tile__cup {
+  opacity: 1;
+  scale: 1;
+}
+
+.tile__dots {
+  position: absolute;
+  inset: 0;
+}
+
+.tile__dots i {
+  position: absolute;
+  width: 0.075em;
+  height: 0.075em;
+  border-radius: 50%;
+  background: var(--ink);
+  translate: -50% -50%;
+}
+
+/* On wide screens the clock makes room for the question. */
+@media (min-aspect-ratio: 1) {
+  .stage[data-way="odd"] > .hud > .hud__clock {
+    right: 7rem;
+    left: auto;
+    translate: none;
+  }
+}
+
+/* With two boards there's room for it in between. */
+@media (min-aspect-ratio: 1) {
+  .stage[data-way="odd"]:has(.odd.is-split) > .hud > .hud__clock {
+    right: auto;
+    left: calc(50% + 6rem);
+    translate: -50% 0;
+  }
+}
+
+@container (min-aspect-ratio: 1) {
+  .odd:not(.is-split, .is-demo) {
+    padding-inline: 13rem;
+  }
+}
+
+@media (max-height: 480px) {
+  @container (min-aspect-ratio: 1) {
+    .odd:not(.is-split, .is-demo) {
+      padding-inline: 9rem;
+    }
+  }
+
+  .odd.is-split {
+    padding-left: 9rem;
+  }
+
+  .stage[data-way="odd"]:has(.odd.is-split) > .hud > .hud__clock {
+    top: auto;
+    bottom: 0.5rem;
+    left: calc(50% + 4.2rem);
+  }
+}
+
+.odd.is-split .desk__asks {
+  font-size: clamp(0.8rem, 1.7cqw, 1.25rem);
+}
+
+.stage[data-way="odd"] > .hud > .hud__big:not([data-tone="count"], [data-tone="go"], [data-tone="win"], [data-tone=""]) {
+  top: 82%;
+}
+
+/* On tall ones the list is above the board, and two people sit across from each other. */
+@container (max-aspect-ratio: 1) {
+  .odd:not(.is-demo) {
+    padding-top: max(3.9rem, var(--people) * 1.3rem + 1.4rem);
+  }
+
+  .odd.is-split {
+    padding-left: 0.9rem;
+    grid-auto-flow: row;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+
+  .odd.is-split > .desk:first-child {
+    order: 2;
+  }
+}
+
+@media (min-width: 761px) and (min-height: 481px) {
+  @container (max-aspect-ratio: 1) {
+    .odd:not(.is-demo) {
+      padding-top: max(3.9rem, var(--people) * 1.7rem + 1.4rem);
+    }
+  }
+}
+
+@media (pointer: coarse) {
+  @container (max-aspect-ratio: 1) {
+    .odd.is-split > .desk:last-child {
+      rotate: 180deg;
+    }
   }
 }

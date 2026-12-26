@@ -1,7 +1,7 @@
 // Connects browsers to each other. A free public server helps them find each other, and after that everything goes straight from one browser to the next.
 const HELPER = "wss://0.peerjs.com/peerjs?key=peerjs", VERSION = "1.5.4", FINDERS = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
 // Nothing that looks like something else, so a code can be read out loud.
-const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", ROOM = "pouch9-";
+const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const PIECE = 14000, MOST_TEXT = 5_000_000, MOST_FILE = 32_000_000;
 export const MOST = 8;
 
@@ -167,7 +167,8 @@ class Link {
 // ---- a room. Whoever makes it is in the middle, and passes everything on.
 export class Net {
   // on: join(id), leave(id), message(from, message), quick(buffer), wants(name), file(from, name, bytes), lost(why)
-  constructor(on, { alone = false } = {}) { Object.assign(this, { on, alone, links: new Map(), me: 1, code: "", isHost: false, next: 2 }); this.timer = setInterval(() => this.look(), 1000); }
+  // Every game has its own rooms, told apart by how their addresses start.
+  constructor(on, { alone = false, rooms = "pouch9-" } = {}) { Object.assign(this, { on, alone, rooms, links: new Map(), me: 1, code: "", isHost: false, next: 2 }); this.timer = setInterval(() => this.look(), 1000); }
   get now() { return performance.now() + (this.isHost ? 0 : this.links.get(1)?.ahead ?? 0); }
   line(id) { return this.links.get(id)?.rtt ?? 0; }
   signalFor(id) { return this.alone ? new Nearby(id) : new Helper(id); }
@@ -176,7 +177,7 @@ export class Net {
     this.isHost = true;
     for (let tries = 0; ; tries += 1) {
       this.code = tries ? newCode() : code;
-      this.signal = this.signalFor(ROOM + this.code);
+      this.signal = this.signalFor(this.rooms + this.code);
       try { await this.signal.open(); break; } catch (problem) { if (problem.message !== "taken" || tries > 3) throw problem; }
     }
     this.listen();
@@ -193,7 +194,7 @@ export class Net {
       callers.get(src)?.hear(message);
     };
     // Without the server nobody new can come in, so it's tried again every now and then.
-    signal.onLost = async () => { while (!this.closed) { await wait(4000); if (this.closed) return; const again = this.signalFor(ROOM + this.code); again.token = signal.token; try { await again.open(); this.signal = again; this.listen(); return; } catch { /* later */ } } };
+    signal.onLost = async () => { while (!this.closed) { await wait(4000); if (this.closed) return; const again = this.signalFor(this.rooms + this.code); again.token = signal.token; try { await again.open(); this.signal = again; this.listen(); return; } catch { /* later */ } } };
   }
   welcome(link) {
     if (this.links.size >= MOST - 1 - (this.taken?.() ?? 0)) { link.say({ t: "full" }); setTimeout(() => link.drop(), 800); return; }
@@ -208,18 +209,18 @@ export class Net {
 
   async join(code) {
     this.code = code;
-    this.signal = this.signalFor(`${ROOM}${code}-${random(9).toLowerCase()}`);
+    this.signal = this.signalFor(`${this.rooms}${code}-${random(9).toLowerCase()}`);
     await this.signal.open();
     await new Promise((done, fail) => {
       // A room that answers but can't be reached: some networks don't let two browsers talk to each other.
       let found = false;
       const lost = () => (found ? "blocked" : "nobody"), timer = setTimeout(() => { const why = lost(); link.drop(); fail(new Error(why)); }, 20000), end = (problem) => { clearTimeout(timer); if (problem) { this.signal.close(); fail(new Error(problem)); } else done(); };
-      const link = new Link({ signal: this.signal, other: ROOM + code, alone: this.alone, on: { ...this.wires(), open: () => {}, message: (one, message) => {
+      const link = new Link({ signal: this.signal, other: this.rooms + code, alone: this.alone, on: { ...this.wires(), open: () => {}, message: (one, message) => {
         if (message.t === "you") { this.me = message.id; link.id = 1; this.links.set(1, link); end(); }
         else if (message.t === "full") end("full");
         else this.arrive(link, message);
       }, close: () => { end(lost()); this.away(link); } } });
-      this.signal.onMessage = (message) => { if (message.type === "EXPIRE") end("nobody"); else if (message.src === ROOM + code) { found = true; link.hear(message); } };
+      this.signal.onMessage = (message) => { if (message.type === "EXPIRE") end("nobody"); else if (message.src === this.rooms + code) { found = true; link.hear(message); } };
       link.call().catch(() => end("offline"));
     });
     // From here on the server isn't needed any more.

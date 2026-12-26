@@ -1,5 +1,6 @@
-// Gets around every page with arrow keys, a TV remote or a game controller. The games with a
-// picture hand over `aim`, so a controller can also move over the picture and press on it.
+// Gets around every page with arrow keys, a TV remote or a game controller, and from one game to
+// the next. The games with a picture hand over `aim`, so a controller can also move over the
+// picture and press on it.
 const root = document.documentElement;
 const FOCUSABLE = "a[href], button:enabled, input:enabled, canvas[tabindex]";
 const ARROWS = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
@@ -19,13 +20,24 @@ const SIZE_SPEED = 22;
 const FIRST_REPEAT_MS = 380;
 const NEXT_REPEAT_MS = 140;
 
-let aim = null;
-let back = () => document.querySelector('.bar a[href="./"]')?.click();
+const SWIPE_PX = 56;
 
-// `back` is what the controller's back button does on this page.
+// Everything on this page that can be aimed at. Whatever is being played is what counts.
+const aims = [];
+const aimedAt = () => aims.find((aim) => aim.isOn());
+let back = () => document.querySelector(".bar__home")?.click();
+// The game before or after this one, but not in the middle of playing.
+let turn = (step) => {
+  if (atStart()) document.querySelector(`.pager a[data-turn="${step}"]`)?.click();
+};
+const atStart = () => Boolean(document.querySelector("[data-intro]:not([hidden])"));
+
+// `back` is what the controller's back button does on this page, and `turn` the shoulder buttons.
+// With several controllers, `aim` also hears which one it is.
 export const setControls = (given) => {
-  aim = given.aim ?? aim;
+  if (given.aim) aims.unshift(given.aim);
   back = given.back ?? back;
+  turn = given.turn ?? turn;
 };
 
 // --- moving between buttons ---
@@ -45,6 +57,8 @@ const reachable = () => {
 };
 
 const isMain = (element) => element.matches(".button--main, .greeting__go");
+const first = (options) =>
+  options.find(isMain) ?? options.find((element) => element.closest(".stage")) ?? options[0];
 
 // Text without buttons in it, or below the last one, can still be read.
 const isFar = (element, body, down) => {
@@ -61,17 +75,29 @@ const scroll = (element, down) => {
   return true;
 };
 
+// Up or down into a row, it's the button that matters most there, or the one that's on already.
+const inRow = (element, from, options) => {
+  const row = element.closest(".buttons, .chips");
+  if (!row || row.contains(from)) return element;
+  const known = options.filter((option) => row.contains(option));
+  return known.find((option) => option.matches('.button--main, .chips > [aria-pressed="true"]')) ?? element;
+};
+
 // Goes to the closest thing in that direction, and strongly prefers staying in line.
 export const go = (direction) => {
-  const options = reachable().filter((element) => element !== document.activeElement);
+  let options = reachable().filter((element) => element !== document.activeElement);
   const active = document.activeElement;
   if (!active || active === document.body) {
-    focusOn(options.find(isMain) ?? options[0]);
+    focusOn(first(options));
     return;
   }
 
-  const from = active.getBoundingClientRect();
+  // The bars are above and below everything, so left and right don't go into them or out of them.
   const sideways = direction === "left" || direction === "right";
+  const inBar = (element) => Boolean(element.closest(".bar"));
+  if (sideways) options = options.filter((element) => inBar(element) === inBar(active));
+
+  const from = active.getBoundingClientRect();
   const forwards = direction === "right" || direction === "down";
   const [start, end, crossStart, crossEnd] = sideways
     ? ["left", "right", "top", "bottom"]
@@ -99,14 +125,60 @@ export const go = (direction) => {
   const inside = panel && closest(options.filter((element) => panel.contains(element)));
   if (panel && !sideways && (!inside || isFar(inside, body, forwards)) && scroll(body, forwards)) return;
   const best = inside ?? closest(options);
-  if (best) focusOn(best);
+  if (best) focusOn(sideways ? best : inRow(best, active, options));
+};
+
+// Whoever gets here with a remote, a controller or the arrow keys can go on right away, or on to
+// the next game with the same button.
+const STEERED = "steered";
+addEventListener("pagehide", () => {
+  const { dataset } = document.activeElement ?? {};
+  try {
+    sessionStorage.setItem(STEERED, "steering" in root.dataset ? (dataset?.turn ?? "yes") : "");
+  } catch {
+    // Then they start at the first button.
+  }
+});
+export const steered = () => {
+  try {
+    return sessionStorage.getItem(STEERED) ?? "";
+  } catch {
+    return "";
+  }
+};
+export const startHere = () => {
+  if (!steered() || document.querySelector("dialog[open], .home")) return;
+  const options = reachable();
+  focusOn(options.find((element) => element.dataset.turn === steered()) ?? first(options));
 };
 
 const isSlider = (element) => element?.matches?.('input[type="range"]');
 
 addEventListener("keydown", (event) => {
+  const step = { PageUp: -1, PageDown: 1 }[event.key];
+  if (!step || event.defaultPrevented || aimedAt() || document.querySelector("dialog[open]")) return;
+  event.preventDefault();
+  turn(step);
+});
+
+// On a touch screen, a swipe does the same on the page a game starts with.
+let swipe = null;
+addEventListener("pointerdown", (event) => {
+  const isFinger = event.pointerType === "touch" && event.isPrimary;
+  swipe = isFinger && atStart() && !event.target.closest("input, .bar") ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+});
+addEventListener("pointermove", (event) => {
+  if (swipe?.id !== event.pointerId) return;
+  const x = event.clientX - swipe.x;
+  const y = event.clientY - swipe.y;
+  if (Math.abs(x) < SWIPE_PX) return;
+  swipe = null;
+  if (Math.abs(x) > 2 * Math.abs(y)) turn(x < 0 ? 1 : -1);
+});
+
+addEventListener("keydown", (event) => {
   const direction = ARROWS[event.key];
-  if (!direction || event.defaultPrevented || aim?.isOn()) return;
+  if (!direction || event.defaultPrevented || aimedAt()) return;
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
   // Left and right still move the cursor in a text field, and a slider.
   const sideways = direction === "left" || direction === "right";
@@ -119,7 +191,8 @@ addEventListener("keydown", (event) => {
 
 // What each controller was doing a moment ago.
 const before = new Map();
-let pressedBy = null;
+// The controllers that are pressing, and on what.
+const pressing = new Map();
 let lastPad = null;
 let frame = 0;
 let last = 0;
@@ -129,10 +202,11 @@ const pastDeadZone = (value = 0) => {
   return size < DEAD_ZONE ? 0 : (Math.sign(value) * (size - DEAD_ZONE)) / (1 - DEAD_ZONE);
 };
 
-const letGo = () => {
-  if (pressedBy === null) return;
-  pressedBy = null;
-  aim.release();
+const letGo = (index) => {
+  const press = pressing.get(index);
+  if (!press) return;
+  pressing.delete(index);
+  press.aim.release(press.place);
 };
 
 const directionOf = ({ x, y }) => {
@@ -142,27 +216,30 @@ const directionOf = ({ x, y }) => {
   return y > 0 ? "down" : "up";
 };
 
-const aimWith = (pad, now, seconds) => {
+const aimWith = (aim, pad, place, now, seconds) => {
   const { x, y, hit, held, trigger, was } = now;
   if (x || y) {
     // Gentle near the middle, so small corrections are easy.
     const speed = AIM_SPEED * Math.min(1, Math.hypot(x, y)) * seconds;
-    aim.move(x * speed, y * speed);
+    aim.move(x * speed, y * speed, place);
   }
-  if (trigger > 0.15 && was.trigger <= 0.15 && pressedBy === null) {
-    pressedBy = pad.index;
-    aim.press(trigger);
-  } else if (pressedBy === pad.index) {
-    if (trigger < 0.08) letGo();
-    else aim.push(trigger);
+  if (trigger > 0.15 && was.trigger <= 0.15 && !pressing.has(pad.index)) {
+    pressing.set(pad.index, { aim, place });
+    aim.press(trigger, place);
+  } else if (pressing.has(pad.index)) {
+    if (trigger < 0.08) letGo(pad.index);
+    else aim.push(trigger, place);
   }
   const size = held(SHOULDERS[1]) - held(SHOULDERS[0]);
   if (size) aim.resize(size * SIZE_SPEED * seconds);
-  if (hit(LEFT)) document.querySelector("[data-undo]:enabled")?.click();
+  if (hit(LEFT)) {
+    if (aim.second) aim.second(place);
+    else document.querySelector("[data-undo]:enabled")?.click();
+  }
   if (hit(START)) aim.menu?.();
   if (hit(RIGHT)) {
-    letGo();
-    aim.leave();
+    letGo(pad.index);
+    aim.leave(place);
   }
 };
 
@@ -193,15 +270,19 @@ const steerWith = (pad, now, time) => {
   if (hit(BOTTOM)) {
     const active = document.activeElement;
     if (active?.matches("a, button")) active.click();
-    else if (!active?.matches("input")) focusOn(reachable().find(isMain));
+    else if (!active?.matches("input")) focusOn(first(reachable()));
   } else if (hit(START)) {
     reachable().find(isMain)?.click();
   } else if (hit(RIGHT)) {
     back();
+  } else if (hit(SHOULDERS[0])) {
+    turn?.(-1);
+  } else if (hit(SHOULDERS[1])) {
+    turn?.(1);
   }
 };
 
-const read = (pad, time, seconds) => {
+const read = (pad, place, time, seconds) => {
   const was = before.get(pad.index) ?? { buttons: pad.buttons.map(() => true), trigger: 1, repeatAt: 0 };
   const buttons = pad.buttons.map(({ pressed, value }) => pressed || value > 0.5);
   const held = (i) => Number(buttons[i] ?? false);
@@ -217,13 +298,14 @@ const read = (pad, time, seconds) => {
 
   if (now.x || now.y || buttons.some(Boolean)) {
     lastPad = pad.index;
-    aim?.usedPad();
+    for (const aim of aims) aim.usedPad();
   }
-  now.aiming = Boolean(aim?.isOn());
-  if (now.aiming) {
-    aimWith(pad, now, seconds);
+  const aim = aimedAt();
+  now.aiming = Boolean(aim);
+  if (aim) {
+    aimWith(aim, pad, place, now, seconds);
   } else {
-    letGo();
+    letGo(pad.index);
     if (was.aiming) {
       // The press that opened a menu shouldn't choose something in it as well.
       now.direction = directionOf(now);
@@ -242,11 +324,11 @@ const tick = (time) => {
     if (pads.some((pad) => pad.index === index)) continue;
     // Unplugged, maybe in the middle of a press.
     before.delete(index);
-    if (pressedBy === index) letGo();
+    letGo(index);
   }
   const seconds = Math.min(50, time - last) / 1000;
   last = time;
-  for (const pad of pads) read(pad, time, seconds);
+  pads.forEach((pad, place) => read(pad, place, time, seconds));
   frame = pads.length ? requestAnimationFrame(tick) : 0;
 };
 

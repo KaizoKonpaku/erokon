@@ -316,6 +316,9 @@ const RISES = {
 export const LEAVE = ["bye", "flat", "screw", "rocket", "balloon"];
 
 // One key with somebody under it. It keeps the time, the pals only act.
+// Everything counts more the longer you go without a miss.
+export const times = (row) => (row >= 25 ? 4 : row >= 12 ? 3 : row >= 5 ? 2 : 1);
+
 export class Guest {
   constructor(board, key, kind, pals, stay, { rise = "pop", soon = 0, animal, from = null, calm = false } = {}) {
     const rule = KINDS[kind];

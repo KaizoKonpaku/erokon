@@ -14,11 +14,20 @@ export const button = (text, run, { main = false, pressed, title = "" } = {}) =>
 export const heading = (text) => make("h3", { className: "panel__heading" }, text);
 export const note = (text) => make("p", { className: "panel__note" }, text);
 export const row = (...parts) => make("div", { className: "buttons" }, ...parts);
+// The buttons a page ends with. The one you most likely want comes first, like on every other page.
+export const ending = (...parts) => {
+  const all = parts.filter(Boolean), isMain = (part) => part.matches(".button--main");
+  return make("div", { className: "buttons buttons--end" }, ...all.filter(isMain), ...all.filter((part) => !isMain(part)));
+};
 
 // Drawn again, a panel keeps the same button chosen, so keys and controllers don't have to start over.
 const PARTS = "a[href], button, input, textarea";
 const called = (part) => [part.tagName, part.type, part.getAttribute("aria-label"), part.ariaLabel, part.placeholder, part.closest("label")?.textContent, part.matches("button") && part.textContent].join(" ");
-export const focusPanel = (panel) => panel.querySelector(".panel__top .button--main:enabled")?.focus({ preventScroll: true });
+// Keys and controllers start on what a page is for, or on "done" while that's out of sight.
+export const focusPanel = (panel) => {
+  const main = panel.querySelector(".buttons--end .button--main:enabled"), isInSight = main && main.getBoundingClientRect().bottom <= Math.min(innerHeight, panel.getBoundingClientRect().bottom);
+  (isInSight ? main : panel.querySelector(".panel__top .button--main:enabled"))?.focus({ preventScroll: true });
+};
 export const redraw = (panel, ...inside) => {
   const had = document.activeElement, was = panel.contains(had) && had.matches(PARTS) && called(had), alike = () => [...panel.querySelectorAll(PARTS)].filter((part) => called(part) === was), place = was ? alike().indexOf(had) : 0;
   panel.replaceChildren(...inside);

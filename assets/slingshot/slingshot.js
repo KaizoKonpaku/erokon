@@ -1,5 +1,6 @@
 import { setControls, rumble } from "../controls.js";
-import "../site.js";
+import { playable } from "../loading.js";
+import { holdStill, onQuiet, reducedMotion, setQuiet } from "../site.js";
 import { Bits } from "../suck/bits.js";
 import { Editor } from "../suck/editor.js";
 import { buildLand, groundAt } from "../suck/land.js";
@@ -7,10 +8,12 @@ import * as THREE from "../suck/lib/three.js";
 import { freshLook } from "../suck/looks.js";
 import { loadThing } from "../suck/models.js";
 import * as noise from "../suck/noise.js";
+import { besides } from "../suck/opening.js";
 import { Pace } from "../suck/pace.js";
 import { button, choices, focusPanel, heading, make, note, recall, redraw, remember, row, slider, toggle } from "../suck/panel.js";
-import { loadKit } from "../suck/person.js";
+import { expect, loadKit } from "../suck/person.js";
 import { QUALITY, Stage } from "../suck/stage.js";
+import { lampLights } from "../suck/toys.js";
 import { RAPIER, World } from "../suck/world.js";
 import { AnimalEditor } from "./animal-editor.js";
 import { animalLook, KINDS } from "./animals.js";
@@ -33,7 +36,7 @@ import { freshThing, KINDS_OF_THINGS, THINGS } from "./things.js";
 const find = (selector) => document.querySelector(selector);
 const V = THREE.Vector3;
 const { clamp, lerp, degToRad } = THREE.MathUtils;
-const canvas = find("canvas"), area = find(".stage"), panel = find(".panel"), hud = find(".hud"), status = find("[data-message]"), hint = find(".hud__hint"), bar = find(".hud__tools"), shapesBar = find(".hud__shapes"), gauge = find(".hud__power"), again = find("[data-replay]");
+const canvas = find("canvas"), area = find(".stage"), panel = find(".panel"), hud = find(".hud"), status = find("[data-message]"), hint = find(".hud__hint"), intro = find("[data-intro]"), bar = find(".hud__tools"), shapesBar = find(".hud__shapes"), gauge = find(".hud__power"), again = find("[data-replay]");
 const touch = matchMedia("(pointer: coarse)").matches;
 const FORK = new V(0, 0, 13);
 // Any closer and the slingshot is in the way.
@@ -51,6 +54,8 @@ const PAIR = {
 const GUEST_FLIES = [["steady", "steady"], ["tumbling", "tumbling"], ["spinning", "spinning"]];
 // Playing with others takes over the whole place.
 let room = null;
+// Done once everything that comes in later is there too.
+let everything = null;
 let stage, pace, land, world, kit, sorts, bits, fork, poser, film, targets, joints, replay, editor, editors, post, loaded, inPouch = null, shot = null;
 // The editor turns its camera through this.
 const desk = { orbit: null };
@@ -508,8 +513,8 @@ const PANELS = {
     choices("to knock over", LAYOUTS, game.put, (put) => { game.put = put; remember("sling-put", put); targets.put(put); }),
     choices("people jump out of the way", [[0, "never"], [0.18, "sometimes"], [0.55, "often"], [1, "always"]], game.dodge, (dodge) => { game.dodge = dodge; remember("sling-dodge", dodge); }),
     choices("camera", [[true, "goes with the shot"], [false, "stays put"]], game.follow, (follow) => { game.follow = follow; remember("sling-follow", follow); if (!follow) film.stop(); }),
-    choices("picture", Object.keys(QUALITY).map((name) => [name, name]), stage.quality, (quality) => { remember("sling-quality", quality); stage.setQuality(quality); land.setGrass(stage.level.grass); layOut(); }),
-    row(toggle("sound", !noise.isMuted(), (on) => noise.mute(!on)), button("clear the balls", () => { for (const ball of balls.splice(0)) world.remove(ball); })),
+    choices("picture", Object.keys(QUALITY).map((name) => [name, name]), stage.quality, (quality) => { remember("sling-quality", quality); stage.setQuality(quality); land.setGrass(stage.level.grass); land.sharpen(); layOut(); }),
+    row(toggle("sound", !noise.isMuted(), (on) => setQuiet(!on)), button("clear the balls", () => { for (const ball of balls.splice(0)) world.remove(ball); })),
   ],
 };
 const renderPanel = () => {
@@ -518,14 +523,15 @@ const renderPanel = () => {
   redraw(panel, make("div", { className: "panel__top" }, make("h2", {}, game.open), row(button("[ done ]", shut, { main: true }))), body);
   body.scrollTop = scroll;
 };
-// The picture slides over to make room for a panel.
+// The picture slides over to make room for a panel, or for the page it all starts with.
 const shift = { x: 0, y: 0, toX: 0, toY: 0 };
 const layOut = () => {
   stage.resize();
-  const h = area.clientHeight, wide = area.clientWidth > 760, open = Boolean(game.open);
-  shift.toX = stage.shiftX = open && wide ? panel.offsetWidth / 2 : 0;
-  shift.toY = open && !wide ? h * 0.27 : 0;
-  slide(0);
+  const h = area.clientHeight, wide = area.clientWidth > 760, open = Boolean(game.open), beside = besides(area, intro);
+  shift.toX = stage.shiftX = !game.begun ? beside.x : open && wide ? panel.offsetWidth / 2 : 0;
+  shift.toY = !game.begun ? beside.y : open && !wide ? h * 0.27 : 0;
+  slide(shift.begun ? 0 : Infinity);
+  shift.begun = true;
 };
 const slide = (real) => {
   const ease = 1 - Math.exp(-real * 9), w = area.clientWidth, h = area.clientHeight;
@@ -704,7 +710,7 @@ const wireUp = () => {
   const pad = { x: 0, y: 0, force: 0 };
   const isOn = () => game.begun && !game.open;
   setControls({
-    back: () => { if (replay.playing) replay.stop(); else if (game.open) shut(); else find('.bar a[href="./"]').focus({ focusVisible: true }); },
+    back: () => { if (replay.playing) replay.stop(); else if (game.open) shut(); else if (game.begun) find(".bar__home").focus({ focusVisible: true }); else find(".bar__home").click(); },
     aim: { isOn, usedPad() {}, move(x, y) { pad.x = clamp(pad.x + x * 1.2, -1, 1); pad.y = clamp(pad.y + y * 1.2, -1, 1); }, press() { if (replay.playing) { replay.stop(); return; } film.stop(); aim.by = "pad"; pad.force = 0; }, push(force) { pad.force = force; }, release() { if (aim.by === "pad") { fire(); aim.by = ""; } }, resize(by) { eye.zoom = clamp(eye.zoom * (1 - by * 0.02), nearest(), 4); }, leave() { find("[data-panel]").focus({ focusVisible: true }); } },
   });
   // Arrows and sticks keep their aim between shots.
@@ -726,7 +732,8 @@ const wireUp = () => {
   find("[data-reset]").addEventListener("click", () => { resetAll(); canvas.focus({ preventScroll: true }); });
   again.addEventListener("click", () => { watchAgain(); canvas.focus({ preventScroll: true }); });
   addEventListener("pagehide", () => { if (game.open === "character") editor.keepMine(); });
-  find("[data-full]").addEventListener("click", () => { if (document.fullscreenElement) document.exitFullscreen(); else find(".frame").requestFullscreen?.().catch(() => {}); });
+  onQuiet((value) => noise.mute(value));
+  holdStill(canvas, () => stage.render(0));
   new ResizeObserver(layOut).observe(area);
 };
 
@@ -746,6 +753,12 @@ const placeCamera = (real) => {
   const floor = groundAt(FORK.x, FORK.z), tall = area.clientWidth < area.clientHeight;
   slide(real);
   if (desk.orbit) { orbitCamera(real); return; }
+  if (!game.begun) {
+    // Next to the page it starts with, it sways a little in front of the people.
+    const round = 0.5 + (reducedMotion.matches ? 0 : 0.2 * Math.sin(last / 4600)), far = tall ? 9.6 : 7.2;
+    film.place(new V(Math.sin(round) * far, floor + (tall ? 2 : 1.6), Math.cos(round) * far), new V(tall ? 0 : 0.35, floor + (tall ? 0.6 : 1), 0), tall ? 50 : 32, real, groundAt);
+    return;
+  }
   const ease = 1 - Math.exp(-real * 9);
   eye.yawNow = lerp(eye.yawNow, eye.yaw - (aim.on ? aim.x * aim.back * 0.12 : 0), ease);
   eye.pitchNow = lerp(eye.pitchNow, eye.pitch, ease);
@@ -773,6 +786,8 @@ const bounceIn = (delta) => {
 const frame = (now) => {
   requestAnimationFrame(frame);
   if (document.hidden) { last = now; return; }
+  // Until it starts, half as many pictures are plenty.
+  if (!game.begun && now - last < 30) return;
   const real = clamp((now - last) / 1000, 0.001, 0.1);
   last = now;
   if (game.begun) pace.tick(real);
@@ -815,20 +830,20 @@ const frame = (now) => {
   stage.render(real);
 };
 
-// It starts with a look at the people, then goes back to behind the slingshot.
+// From where it was looking at the people, past them and back to behind the slingshot.
 const sweep = () => {
-  const floor = groundAt(0, 0), spots = new THREE.CatmullRomCurve3([[3.1, 1.15, 3.4], [-0.4, 1.35, 4.6], [-3.4, 1.9, 8.2], [-2.6, 2.7, 13.5], [0.66, 2.5, 18.1]].map(([x, y, z]) => new V(x, floor + y, z))), looks = new THREE.CatmullRomCurve3([[0.5, 1.25, 0], [0, 1.2, 0], [0, 1.3, 1], [0, 1.5, 4], [0, 1.55, 5]].map(([x, y, z]) => new V(x, floor + y, z)));
+  const floor = groundAt(0, 0), { at, look, fov } = film.now, spots = new THREE.CatmullRomCurve3([at.clone(), ...[[-0.4, 1.35, 5.2], [-3.4, 1.9, 8.6], [-2.6, 2.7, 13.5], [0.66, 2.5, 18.1]].map(([x, y, z]) => new V(x, floor + y, z))]), looks = new THREE.CatmullRomCurve3([look.clone(), ...[[0, 1.2, 0], [0, 1.3, 1], [0, 1.5, 4], [0, 1.55, 5]].map(([x, y, z]) => new V(x, floor + y, z))]);
   let time = 0;
-  return (real) => { time += real / 3.6; if (time >= 1 || aim.on || game.open) return null; const t = smooth(time); return { at: spots.getPoint(t), look: looks.getPoint(t), quick: 60, fov: lerp(32, area.clientWidth < area.clientHeight ? 58 : 36, t) }; };
+  return (real) => { time += real / 3.6; if (time >= 1 || aim.on || game.open) return null; const t = smooth(time); return { at: spots.getPoint(t), look: looks.getPoint(t), quick: 60, fov: lerp(fov, area.clientWidth < area.clientHeight ? 58 : 36, t) }; };
 };
 const begin = () => {
   noise.wake();
-  game.begun = true;
-  find("[data-intro]").hidden = true;
-  find(".mark").hidden = true;
-  hud.hidden = false;
-  showScore();
   film.go(sweep(), { cut: true });
+  game.begun = true;
+  intro.hidden = true;
+  hud.hidden = false;
+  layOut();
+  showScore();
   for (const model of models) if (!model.isGuest) model.act(["wave", 2.4]);
   canvas.focus({ preventScroll: true });
   say(touch ? "Drag down and let go to shoot. Tap a person to put them in the slingshot." : "Drag back and let go to shoot. Drag a person onto the slingshot to shoot them.", 9);
@@ -852,13 +867,14 @@ const takeOver = () => {
 };
 const WHY = { nobody: "Nobody is in that room right now. Ask for a new link.", blocked: "I found the room, but your network and theirs won’t connect. Another Wi-Fi or a phone hotspot might.", full: "That room is full.", offline: "I can’t reach the server that connects people. Check your internet, then try again.", busy: "The server that connects people is busy. Try again in a moment.", slow: "That took too long. Try again." };
 const meet = () => {
-  const form = find("[data-meet]"), first = find("[data-start]"), go = find("[data-go]"), makeOne = find("[data-make]"), invited = cleanCode(location.hash), { name, code } = form.elements, all = [...find("[data-intro]").querySelectorAll("button, input")];
+  const form = find("[data-meet]"), first = find("[data-start]"), go = find("[data-go]"), makeOne = find("[data-make]"), invited = cleanCode(location.hash), { name, code } = form.elements, all = [...intro.querySelectorAll("button, input")];
   const enter = async (how, text) => {
     noise.wake();
     tell(text);
     for (const element of all) element.disabled = true;
     try {
       remember("sling-name", name.value);
+      await everything;
       const { RoomView } = await import("./room-view.js");
       const next = new RoomView({ stage, land, world, kit, poser, bits, film, area, hud, canvas, touch, game, desk, say, sorts, show, shut, renderPanel, edit, slide, layOut, orbitCamera, takeOver, nearby: new URLSearchParams(location.search).has("nearby"), crew: models.filter((model) => !model.isGuest).map((model) => ({ name: model.name, look: JSON.parse(JSON.stringify(model.look)), shape: model.spot.shape })) });
       Object.assign(PANELS, { room: () => next.panels.room(), me: () => next.panels.me(), closed: () => next.panels.closed() });
@@ -873,8 +889,9 @@ const meet = () => {
     }
     tell("");
     game.begun = true;
+    layOut();
     if (room.net.code) history.replaceState(null, "", `#${room.net.code}`);
-    find("[data-intro]").hidden = find(".mark").hidden = true;
+    intro.hidden = true;
     hud.hidden = false;
     renderBar();
     canvas.focus({ preventScroll: true });
@@ -882,34 +899,35 @@ const meet = () => {
     if (!touch) canvas.requestPointerLock?.()?.catch?.(() => {});
     say(touch ? "Left side to run. Hold pull, drag to aim, let go to shoot." : "WASD to run, mouse to aim. Hold to pull, let go to shoot.", 9);
   };
-  const swapTo = (friends) => { form.hidden = !friends; first.hidden = friends; tell(""); (friends ? (invited ? name : makeOne) : go).focus({ preventScroll: true }); };
+  const swapTo = (friends) => { form.hidden = !friends; first.hidden = friends; tell(""); layOut(); };
   for (const element of all) element.disabled = false;
   name.value = recall("sling-name", "");
   code.value = invited;
   if (invited) { makeOne.parentElement.hidden = true; form.querySelector("[data-code-label]").textContent = "the room you’re invited to"; find(".detail__body").textContent = "Someone wants to play. Pick a name and jump in. Everyone runs about with their own slingshot and shoots at everyone else."; form.querySelector('[type="submit"]').classList.add("button--main"); form.querySelector('[type="submit"]').textContent = "[ jump in → ]"; }
   go.addEventListener("click", begin);
   find("[data-bots]").addEventListener("click", () => enter({ bots: { low: 2, medium: 3, high: 4, ultra: 5 }[stage.quality] }, "Getting everyone ready…"));
-  find("[data-friends]").addEventListener("click", () => swapTo(true));
-  find("[data-back]").addEventListener("click", () => swapTo(false));
+  find("[data-friends]").addEventListener("click", () => { swapTo(true); makeOne.focus({ preventScroll: true }); });
+  find("[data-back]").addEventListener("click", () => { swapTo(false); go.focus({ preventScroll: true }); });
   makeOne.addEventListener("click", () => enter({ online: true, bots: 2 }, "Making a room…"));
   form.addEventListener("submit", (event) => { event.preventDefault(); const wanted = cleanCode(code.value); if (!wanted) { tell("That’s not a room code. It’s five letters and numbers."); code.focus(); return; } enter({ code: wanted }, `Looking for room ${wanted}…`); });
   addEventListener("hashchange", () => location.reload());
-  swapTo(Boolean(invited));
+  if (!invited) return;
+  swapTo(true);
+  name.focus({ preventScroll: true });
 };
 
+const LAMPS = [[-13, -13], [13, -13], [-13, 9], [13, 9]];
 const dressPlace = async () => {
-  const on = (x, z, up = 0.02) => new V(x, groundAt(x, z) + up, z);
+  const on = (x, z, up = 0.02) => new V(x, groundAt(x, z) + up, z), lights = lampLights(stage, LAMPS, 30, 1.6, 70);
   await Promise.all([
     world.spawn("crate", on(3.4, 12.4), { yaw: 0.3 }), world.spawn("crate", on(3.5, 11.4), { yaw: -0.1 }), world.spawn("cask", on(-3.2, 12.2)), world.spawn("barrel", on(-8.4, -8)), world.spawn("barrel", on(-7.6, -8.6)), world.spawn("bench", on(8.6, -7), { yaw: -0.5 }),
     world.spawn("planter", on(-9.5, 2), { yaw: 1.5 }), world.spawn("planter", on(9.5, 2), { yaw: 1.6 }), world.spawn("table", on(-10.5, -4.5), { yaw: 0.9 }), world.spawn("cask", on(7.6, -10)),
   ]);
   const model = await loadThing("street_lamp_01"), box = new THREE.Box3().setFromObject(model), tall = box.max.y - box.min.y;
-  for (const [x, z] of [[-13, -13], [13, -13], [-13, 9], [13, 9]]) {
-    const lamp = new THREE.Group().add(model.clone()), light = new THREE.PointLight("#ffc98a", 0, 30, 1.6);
+  for (const [i, [x, z]] of LAMPS.entries()) {
+    const lamp = new THREE.Group().add(model.clone()), light = lights[i];
     lamp.children[0].position.y = -box.min.y;
-    light.position.y = tall * 0.9;
-    light.userData.power = 70;
-    stage.lamps.push(light);
+    light.position.set(0, tall * 0.9, 0);
     lamp.add(light);
     world.addBody(lamp, [RAPIER.ColliderDesc.cylinder(tall / 2, 0.11).setTranslation(0, tall / 2, 0)], on(x, z, 0), { fixed: true, label: "lamp", stuff: "metal" });
   }
@@ -923,10 +941,11 @@ const start = async () => {
   const levels = Object.keys(QUALITY), best = levels.indexOf(stage.quality);
   pace = new Pace(stage, layOut, (by) => { const i = levels.indexOf(stage.quality) + by; if (i < 0 || i > best || recall("sling-quality", null)) return false; stage.setQuality(levels[i]); land.setGrass(stage.level.grass); return true; });
   bits = new Bits(stage.scene);
+  // All of it at the same time: the first two, the sky and the place.
   const people = loadKit();
   people.catch(() => {});
-  await stage.setSky(game.sky);
-  land = await buildLand(stage);
+  for (const [id, { look }] of Object.entries(PAIR)) expect(recall(`sling-look-${id}`, null) ?? look).catch(() => {});
+  [land] = await Promise.all([buildLand(stage), stage.setSky(game.sky)]);
   kit = await people;
   poser = new Poser(kit.moves);
   sorts = makeSorts(kit, { quality: () => stage.quality, eye: stage.camera });
@@ -951,22 +970,33 @@ const start = async () => {
   post.setCollisionGroups(FORK_ONLY);
   tell("Loading the models…");
   for (const [id, about] of Object.entries(PAIR)) { const model = new Model(world, kit, poser, id, about); await model.open(); models.push(model); }
-  for (const { id, first, kind } of recall("sling-people", []).slice(0, MOST - 2)) await newPerson(id, first, (sorts[kind] ?? sorts.person).fresh()).then((model) => models.push(model)).catch((problem) => console.warn(first, problem));
-  await dressPlace();
-  stage.setSky(game.sky);
-  for (const entry of await keptModels()) await Guest.open(world, entry).then((guest) => models.push(guest)).catch((problem) => console.warn(entry.name, problem));
-  // Models that nobody is made of any more are thrown out.
-  library.tidy(new Set([recall("sling-me", null), ...recall("sling-people", []).map(({ id }) => recall(`sling-look-${id}`, null)), ...["things", "figures"].flatMap((shelf) => recall(shelf, []).map(({ look }) => look))].map((look) => look?.model).filter(Boolean))).catch(() => {});
-  targets.put(game.put).catch((problem) => console.warn("targets", problem));
+  const { ammo } = game;
+  everything = finish(ammo);
   reload();
   wireUp();
   frame(performance.now());
   tell("");
   meet();
+  playable();
+};
+// Nobody has to wait for the rest: what stands around, and whoever else you made or brought.
+const finish = async (ammo) => {
+  await dressPlace();
+  stage.setSky(game.sky);
+  land.sharpen();
+  targets.put(game.put).catch((problem) => console.warn("targets", problem));
+  for (const { id, first, kind } of recall("sling-people", []).slice(0, MOST - 2)) await newPerson(id, first, (sorts[kind] ?? sorts.person).fresh()).then((model) => models.push(model)).catch((problem) => console.warn(first, problem));
+  for (const entry of await keptModels()) await Guest.open(world, entry).then((guest) => models.push(guest)).catch((problem) => console.warn(entry.name, problem));
+  // Whoever was in the slingshot last time goes back in, unless it's already being used.
+  if (models.some((model) => keyOf(model) === ammo) && !aim.on && !shot && !inPouch) game.ammo = ammo;
+  if (!aim.on && !shot) reload();
+  // Models that nobody is made of any more are thrown out.
+  library.tidy(new Set([recall("sling-me", null), ...recall("sling-people", []).map(({ id }) => recall(`sling-look-${id}`, null)), ...["things", "figures"].flatMap((shelf) => recall(shelf, []).map(({ look }) => look))].map((look) => look?.model).filter(Boolean))).catch(() => {});
 };
 if (new URLSearchParams(location.search).has("test")) window.sling = { models, balls, game, aim, eye, score, desk, reload, pick, setShape, keyOf, SHAPES, get shot() { return shot; }, get film() { return film; }, get replay() { return replay; }, get targets() { return targets; }, get joints() { return joints; }, get editor() { return editor; }, get inPouch() { return inPouch; }, get poser() { return poser; }, get fork() { return fork; }, get world() { return world; }, get stage() { return stage; }, get kit() { return kit; }, pull, fire, show, shut, edit, addPerson, watchAgain, bringIn, resetAll, THREE };
 start().catch((problem) => {
   console.error(problem);
+  playable();
   const canDraw = Boolean(document.createElement("canvas").getContext("webgl2"));
   tell(!canDraw || !window.DecompressionStream ? "This browser can’t run this one. Try a newer one." : "Something didn’t load. Check your internet, then try again.");
   if (canDraw) status.append(" ", button("[ try again ]", () => location.reload()));

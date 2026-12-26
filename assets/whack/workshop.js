@@ -67,7 +67,7 @@ export class Workshop {
     typed.addEventListener("input", () => this.change({ name: typed.value }));
     return [
       make("div", { className: "field" }, make("span", { className: "field__label" }, "colours"), make("div", { className: "looks looks--small" }, ...Object.values(SETS).map(({ name: called, ...set }) => make("button", { type: "button", className: "look", on: { click: () => { this.change({ ink: "auto", many: false, ...set }); this.draw(); } } }, make("span", { className: "look__keys", ariaHidden: "true" }, ...["body", "caps", "side", "enter"].map((part) => { const dot = make("i"); dot.style.background = set[part]; return dot; })), called)))),
-      choices("which keyboard", [["auto", "by itself"], ["full", "the whole one"], ["pocket", "small, with big keys"]], this.prefs.size, (value) => { this.setPrefs({ size: value }); this.onTab(this.tab); }),
+      choices("which keyboard", [["full", "the whole one"], ["pocket", "small, with big keys"]], this.prefs.size, (value) => { this.setPrefs({ size: value }); this.onTab(this.tab); }),
       this.pick("shape", "shape of the keys"), this.pick("finish", "what they’re made of"),
       this.colour("caps", "letter keys", ["#efece2", "#2c2d36", "#ffe0ef", "#dff1fb", "#e9f6ee", "#ffe3c2", "#18221c"]), this.colour("side", "the others", ["#46464b", "#191a20", "#a9dcff", "#1f5f8b", "#5fae8c", "#d9573f"]), this.colour("enter", "the big one"),
       row(toggle("every key another colour", many, (value) => this.change({ many: value })), toggle("letters in their own colour", ink !== "auto", (value) => { this.change({ ink: value ? "#39ff88" : "auto" }); this.draw(); })),

@@ -1,0 +1,14 @@
+{
+  "name": "erokon",
+  "short_name": "erokon",
+  "description": "Kon’s site for small things made for fun.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101010",
+  "theme_color": "#101010",
+  "icons": [
+    { "src": "icon.svg", "type": "image/svg+xml", "sizes": "any" },
+    { "src": "icon.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}

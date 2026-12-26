@@ -7,37 +7,53 @@
     <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
     <meta name="theme-color" content="#f4f4ef" media="(prefers-color-scheme: light)">
     <title>squash / erokon</title>
-    <meta name="description" content="Pick a picture, then grab parts of it to squeeze and stretch them. Made by Kon.">
+    <meta name="description" content="Fill a jar until two alike melt into one, then squash it. Against bots or friends. Made by Kon.">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="icon.png">
+    <link rel="manifest" href="erokon.webmanifest">
     <link rel="stylesheet" href="assets/site.css">
     <link rel="stylesheet" href="assets/board.css">
-    <link rel="modulepreload" href="assets/press.js">
-    <link rel="modulepreload" href="assets/board.js">
-    <link rel="modulepreload" href="assets/controls.js">
-    <link rel="modulepreload" href="assets/pictures.js">
-    <link rel="modulepreload" href="assets/site.js">
-    <link rel="modulepreload" href="assets/warp.js">
+    <link rel="stylesheet" href="assets/play/play.css">
+    <link rel="stylesheet" href="assets/squash/squash.css">
+    <script src="assets/first.js"></script>
     <script src="assets/squash/squash.js" type="module"></script>
+    <script type="speculationrules">
+      {
+        "prerender": [{ "where": { "href_matches": ["./", "./suss", "./bulge", "./slap", "./squash"] }, "eagerness": "moderate" }],
+        "prefetch": [{ "where": { "href_matches": ["./suck", "./slingshot", "./whack"] }, "eagerness": "moderate" }]
+      }
+    </script>
   </head>
   <body>
     <main class="frame frame--full">
       <header class="bar">
-        <span>[ ~/erokon/squash ]</span>
-        <a href="./">[ ← home ]</a>
+        <a class="bar__home" href="./" aria-label="erokon, home">
+          <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span><span class="bar__where">[ ~/erokon</span><b class="bar__place">/squash ]</b></span>
+        </a>
+        <nav class="pager" aria-label="Other games">
+          <a href="slap" data-turn="-1" aria-label="Previous game: slap">[ <i>←</i> <span>slap</span> ]</a>
+          <span>4/7</span>
+          <a href="suck" data-turn="1" aria-label="Next game: suck">[ <span>suck</span> <i>→</i> ]</a>
+        </nav>
       </header>
 
       <input class="sr-only" id="picture" type="file" accept="image/*" tabindex="-1" aria-label="Picture">
 
       <section class="tools" aria-label="Tools" hidden>
-        <p class="tools__hint">Grab a part and drag it.</p>
+        <button class="button tools__back" type="button" data-leave aria-label="Back">←</button>
+        <p class="tools__hint">Press to squeeze, drag to pull.</p>
         <div class="ways" role="group" aria-label="When you let go">
-          <button class="button" type="button" data-after="back" aria-pressed="true">jiggles back</button>
+          <button class="button" type="button" data-after="back" aria-pressed="true">springs back</button>
           <button class="button" type="button" data-after="stay" aria-pressed="false">stays</button>
         </div>
         <label class="tools__size">
           <span>size</span>
-          <input type="range" min="5" max="50" value="18" data-size>
+          <input type="range" min="4" max="40" value="13" data-size>
+        </label>
+        <label class="tools__size">
+          <span>how hard</span>
+          <input type="range" min="10" max="100" value="40" data-hard>
         </label>
         <div class="buttons">
           <button class="button" type="button" data-undo disabled>[ undo ]</button>
@@ -51,28 +67,42 @@
           <h1 class="sheet__title">squash</h1>
           <div class="detail">
             <p class="detail__over">game 4</p>
-            <p class="detail__body">Pick a picture. Grab any part of it and drag to squeeze and stretch it. On a phone you can pinch it with two fingers. Let go and it jiggles back, or set it to stay.</p>
-            <p class="detail__aside">your picture never leaves this device</p>
-            <div class="buttons">
-              <button class="button button--main" type="button" data-choose>[ pick a picture ]</button>
+            <p class="detail__body" data-about>Drop them into the jar. Two alike melt into the next one up, and the last one is an erokon. When it gets too full, a big hand squashes all of it.</p>
+            <div class="field">
+              <span class="field__label">play</span>
+              <div class="chips" role="group" aria-label="what to play">
+                <button class="button" type="button" data-way="jar" aria-pressed="true">the jar</button>
+                <button class="button" type="button" data-way="picture" aria-pressed="false">my picture</button>
+              </div>
             </div>
+            <div data-options></div>
             <p class="message" role="status" data-message></p>
+            <div class="buttons buttons--end">
+              <button class="button button--main" type="button" data-match data-go>[ play <i>→</i> ]</button>
+              <button class="button" type="button" data-match data-friends>[ with friends ]</button>
+              <button class="button button--main" type="button" data-toy data-choose hidden>[ pick a picture ]</button>
+              <button class="button" type="button" data-toy data-paper hidden>[ try it on paper ]</button>
+            </div>
           </div>
         </section>
 
-        <div class="mark" aria-hidden="true"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></div>
-
-        <div class="board" hidden>
+        <div class="board" aria-hidden="true" hidden>
           <div class="board__fit">
-            <canvas tabindex="0" role="img" aria-label="Your picture. Move with the arrow keys. Hold space to grab a part, and the arrow keys drag it. Plus and minus change the size."></canvas>
+            <canvas tabindex="-1" role="img" aria-label="Your picture. Move with the arrow keys. Hold space to squeeze a part, and the arrow keys pull it along. Plus and minus change the size."></canvas>
             <div class="ring" aria-hidden="true"></div>
           </div>
         </div>
+
+        <a class="mark" href="./" aria-label="Home"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></a>
       </div>
 
       <footer class="bar bar--end">
         <span data-foot>made by kon</span>
-        <button type="button" data-choose data-another hidden>[ new picture ]</button>
+        <span class="bar__side">
+          <button type="button" data-choose data-another hidden>[ new picture ]</button>
+          <button type="button" data-sound>[ sound on ]</button>
+          <button type="button" data-full>[ full screen ]</button>
+        </span>
       </footer>
     </main>
   </body>

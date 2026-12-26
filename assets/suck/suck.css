@@ -3,7 +3,7 @@
   overflow: hidden;
   /* Nothing in here may be scrolled away, not even by the keyboard. */
   overflow: clip;
-  background: #8fa9bd;
+  background: linear-gradient(var(--panel), var(--panel)), var(--paper);
 }
 
 .stage--world canvas {
@@ -14,22 +14,15 @@
   height: 100%;
   outline: none;
   touch-action: none;
+  transition: opacity 900ms ease;
   user-select: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
 }
 
-.stage--world .sheet {
-  z-index: 3;
-  background: var(--paper);
-}
-
-.stage--world .mark {
-  z-index: 4;
-}
-
-.stage--world .button:disabled {
-  opacity: 0.45;
+/* The picture comes in once there's something to see. */
+.stage--world[data-loading] canvas {
+  opacity: 0;
 }
 
 .hud {
@@ -68,6 +61,10 @@
   margin-left: -1px;
 }
 
+[data-tank] {
+  white-space: pre;
+}
+
 .hud__hint {
   position: absolute;
   bottom: 4rem;
@@ -92,6 +89,85 @@
   background: #fff;
   mix-blend-mode: difference;
   transform: translate(-50%, -50%);
+}
+
+.panel .sheet__title {
+  width: max-content;
+  max-width: 100%;
+}
+
+/* The clean-up: how long there is, and who has how much. */
+.tally {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  width: 11.5rem;
+}
+
+.tally__clock {
+  width: max-content;
+  padding: 0 0.5rem;
+  margin: 0 0 0.4rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.tally__crowd {
+  --line-high: 1.7rem;
+  position: relative;
+  height: calc(var(--rows, 0) * var(--line-high));
+  padding: 0;
+  margin: 0;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.tally__crowd li {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  height: var(--line-high);
+  align-items: center;
+  padding-inline: 0.5rem 0.55rem;
+  border-left: 0.4rem solid var(--theirs);
+  background: var(--paper);
+  color: var(--ink);
+  gap: 0.6rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  transform: translateY(calc(var(--place) * var(--line-high)));
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tally__crowd .is-me {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.tally__big {
+  position: absolute;
+  top: 32%;
+  left: 50%;
+  width: max-content;
+  max-width: 90%;
+  margin: 0;
+  font-size: clamp(2rem, 7vw, 4rem);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.tally__big span {
+  display: block;
+  padding: 0 0.4em;
+  background: var(--ink);
+  color: var(--paper);
+  animation: slam 260ms cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 
 .labels {
@@ -216,25 +292,6 @@
   margin: 0 0 -1px -1px;
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-}
-
-.chips .button {
-  text-transform: none;
-}
-
-.field {
-  display: grid;
-  gap: 0.35rem;
-}
-
-.field__label {
-  color: var(--ink-soft);
-}
-
 /* A slider with its name, its number and a way back. */
 .dial {
   display: grid;
@@ -335,15 +392,6 @@
   gap: 0.6rem;
   padding: 0.75rem;
   border: 1px solid var(--line);
-}
-
-.joined {
-  display: flex;
-}
-
-.joined .button {
-  min-height: 2.75rem;
-  border-left: 0;
 }
 
 .people {
@@ -477,9 +525,27 @@
   }
 }
 
-.frame:fullscreen {
-  width: 100%;
-  height: 100%;
+/* On a phone the game gets the room of the last bar too. */
+@media (max-width: 760px), (max-height: 480px) {
+  .frame:has(.hud:not([hidden])) > .bar--end {
+    display: none;
+  }
+}
+
+@media (max-width: 760px), (max-height: 480px) {
+  .tally {
+    top: 3.6rem;
+    width: 8rem;
+  }
+
+  .tally__clock {
+    font-size: 1.1rem;
+  }
+
+  .tally__crowd {
+    --line-high: 1.3rem;
+    font-size: 0.65rem;
+  }
 }
 
 @media (max-width: 760px) {
@@ -507,6 +573,12 @@
     font-size: 0.62rem;
   }
 
+  /* All of them on one line. */
+  .hud__menu .button {
+    padding-inline: 0.28rem;
+    letter-spacing: 0;
+  }
+
   .hud__menu {
     left: 0.75rem;
   }
@@ -520,7 +592,35 @@
   }
 }
 
-/* With a panel open on a phone, the buttons over the picture are only in the way. */
+/* What's being said goes above the buttons for the fingers, or next to them. */
+@media (max-width: 760px) and (orientation: portrait) {
+  [data-touch] .hud:has(> .fingers) > .hud__hint {
+    bottom: 12.6rem;
+  }
+}
+
+@media (max-height: 480px) {
+  [data-touch] .hud:has(> .fingers) > .hud__hint {
+    max-width: calc(100% - 25rem);
+  }
+}
+
+/* With a panel open, only what's being said still shows, in the middle of what's left. */
+.stage--world[data-panel] .hud > :not(.hud__hint) {
+  visibility: hidden;
+}
+
+@media (min-width: 761px) {
+  .stage--world[data-panel] .hud {
+    right: min(27rem, 46%);
+  }
+
+  .stage--world[data-panel] .hud__hint {
+    bottom: 1rem;
+  }
+}
+
+/* On a phone there's no room for that either. */
 @media (max-width: 760px), (max-height: 480px) {
   .stage--world[data-panel] .hud {
     visibility: hidden;

@@ -7,38 +7,46 @@
     <meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
     <meta name="theme-color" content="#f4f4ef" media="(prefers-color-scheme: light)">
     <title>slap / erokon</title>
-    <meta name="description" content="Pick a picture and a big cartoon hand slaps it wherever you press. Made by Kon.">
+    <meta name="description" content="Slap the pile before anybody else does, against bots or friends. Made by Kon.">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="icon.png">
+    <link rel="manifest" href="erokon.webmanifest">
     <link rel="stylesheet" href="assets/site.css">
     <link rel="stylesheet" href="assets/board.css">
+    <link rel="stylesheet" href="assets/play/play.css">
     <link rel="stylesheet" href="assets/slap/slap.css">
-    <link rel="modulepreload" href="assets/board.js">
-    <link rel="modulepreload" href="assets/controls.js">
-    <link rel="modulepreload" href="assets/pictures.js">
-    <link rel="modulepreload" href="assets/site.js">
-    <link rel="modulepreload" href="assets/slap/clap.js">
-    <link rel="modulepreload" href="assets/slap/jelly.js">
+    <script src="assets/first.js"></script>
     <script src="assets/slap/slap.js" type="module"></script>
+    <script type="speculationrules">
+      {
+        "prerender": [{ "where": { "href_matches": ["./", "./suss", "./bulge", "./slap", "./squash"] }, "eagerness": "moderate" }],
+        "prefetch": [{ "where": { "href_matches": ["./suck", "./slingshot", "./whack"] }, "eagerness": "moderate" }]
+      }
+    </script>
   </head>
   <body>
     <main class="frame frame--full">
       <header class="bar">
-        <span>[ ~/erokon/slap ]</span>
-        <a href="./">[ ← home ]</a>
+        <a class="bar__home" href="./" aria-label="erokon, home">
+          <span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span><span class="bar__where">[ ~/erokon</span><b class="bar__place">/slap ]</b></span>
+        </a>
+        <nav class="pager" aria-label="Other games">
+          <a href="bulge" data-turn="-1" aria-label="Previous game: bulge">[ <i>←</i> <span>bulge</span> ]</a>
+          <span>3/7</span>
+          <a href="squash" data-turn="1" aria-label="Next game: squash">[ <span>squash</span> <i>→</i> ]</a>
+        </nav>
       </header>
 
       <input class="sr-only" id="picture" type="file" accept="image/*" tabindex="-1" aria-label="Picture">
 
       <section class="tools" aria-label="Tools" hidden>
+        <button class="button tools__back" type="button" data-leave aria-label="Back">←</button>
         <p class="tools__hint">Press a spot to slap it. Hold longer to hit harder.</p>
         <label class="tools__size">
           <span>size</span>
           <input type="range" min="8" max="40" value="18" data-size>
         </label>
-        <div class="buttons">
-          <button class="button" type="button" data-sound>[ sound on ]</button>
-        </div>
       </section>
 
       <div class="stage" data-open="top-left">
@@ -46,29 +54,44 @@
           <h1 class="sheet__title">slap</h1>
           <div class="detail">
             <p class="detail__over">game 3</p>
-            <p class="detail__body">Pick a picture. Press anywhere on it and a big cartoon hand slaps that spot. Hold before you let go and it hits harder.</p>
-            <p class="detail__aside">your picture never leaves this device</p>
-            <div class="buttons">
-              <button class="button button--main" type="button" data-choose>[ pick a picture ]</button>
+            <p class="detail__body" data-about>Cards land on a pile, faster and faster. Slap it when two in a row are the same, or when there’s a hand on the card. The quickest hand takes them all.</p>
+            <div class="field">
+              <span class="field__label">play</span>
+              <div class="chips" role="group" aria-label="what to play">
+                <button class="button" type="button" data-way="pile" aria-pressed="true">the pile</button>
+                <button class="button" type="button" data-way="flies" aria-pressed="false">flies</button>
+                <button class="button" type="button" data-way="picture" aria-pressed="false">my picture</button>
+              </div>
             </div>
+            <div data-options></div>
             <p class="message" role="status" data-message></p>
+            <div class="buttons buttons--end">
+              <button class="button button--main" type="button" data-match data-go>[ play <i>→</i> ]</button>
+              <button class="button" type="button" data-match data-friends>[ with friends ]</button>
+              <button class="button button--main" type="button" data-toy data-choose hidden>[ pick a picture ]</button>
+              <button class="button" type="button" data-toy data-paper hidden>[ try it on paper ]</button>
+            </div>
           </div>
         </section>
 
-        <div class="mark" aria-hidden="true"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></div>
-
-        <div class="board" hidden>
+        <div class="board" aria-hidden="true" hidden>
           <div class="board__fit">
-            <canvas tabindex="0" role="img" aria-label="Your picture. Move with the arrow keys and press space to slap. Plus and minus change the size."></canvas>
+            <canvas tabindex="-1" role="img" aria-label="Your picture. Move with the arrow keys and press space to slap. Plus and minus change the size."></canvas>
             <div class="effects" aria-hidden="true"></div>
             <div class="ring" aria-hidden="true"></div>
           </div>
         </div>
+
+        <a class="mark" href="./" aria-label="Home"><span class="mark__bars" aria-hidden="true"><span>e</span><span>r</span><span>o</span><span>k</span><span>o</span><span>n</span></span></a>
       </div>
 
       <footer class="bar bar--end">
         <span data-foot>made by kon</span>
-        <button type="button" data-choose data-another hidden>[ new picture ]</button>
+        <span class="bar__side">
+          <button type="button" data-choose data-another hidden>[ new picture ]</button>
+          <button type="button" data-sound>[ sound on ]</button>
+          <button type="button" data-full>[ full screen ]</button>
+        </span>
       </footer>
     </main>
 
@@ -93,7 +116,7 @@
         </g>
         <g id="glove">
           <use href="#glove-shapes" fill="#101010" stroke="#101010" stroke-width="11"/>
-          <use href="#glove-shapes" fill="#f4f4ef"/>
+          <use class="glove" href="#glove-shapes"/>
           <path d="M82 158v24M105 154v28M128 158v24M66 213h78" fill="none" stroke="#101010" stroke-linecap="round" stroke-width="5"/>
         </g>
         <path id="spike" d="M-6-70 0-108 6-70Z" fill="#f4f4ef" stroke="#101010" stroke-linejoin="round" stroke-width="3"/>

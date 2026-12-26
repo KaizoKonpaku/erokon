@@ -1,5 +1,6 @@
 // What a room looks like on the screen: names over heads, points, buttons and panels.
 import * as THREE from "../suck/lib/three.js";
+import { setQuiet } from "../site.js";
 import * as noise from "../suck/noise.js";
 import { button, choices, heading, make, note, recall, remember, row, toggle } from "../suck/panel.js";
 import { QUALITY } from "../suck/stage.js";
@@ -182,7 +183,7 @@ export class RoomView extends Room {
       host && row(toggle("models people bring", this.brought, (brought) => this.setPlace({ brought }))),
       heading("this screen"),
       choices("picture", Object.keys(QUALITY).map((name) => [name, name]), this.stage.quality, (quality) => { remember("sling-quality", quality); this.stage.setQuality(quality); this.land.setGrass(this.stage.level.grass); this.layOut(); }),
-      row(toggle("sound", !noise.isMuted(), (on) => noise.mute(!on))),
+      row(toggle("sound", !noise.isMuted(), (on) => setQuiet(!on))),
       make("table", { className: "keys" }, ...KEYS.map(([what, keys, pad]) => make("tr", {}, make("td", {}, what), make("td", {}, keys), make("td", {}, pad)))),
     ];
   }

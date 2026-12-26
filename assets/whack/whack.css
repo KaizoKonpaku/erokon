@@ -1,22 +1,45 @@
 /* Everything on top of the keyboard. */
-.stage--world:has([data-play]) {
-  background: var(--paper);
-}
-
 .stage--world canvas {
   cursor: pointer;
 }
 
-.sheet .field {
-  margin-top: 0.75rem;
+/* Brings up the phone's keyboard. Letters this size keep an iPhone from zooming in on it. */
+.typing {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  caret-color: transparent;
+  color: transparent;
+  font-size: 1rem;
+  opacity: 0;
+  pointer-events: none;
 }
 
-.sheet .chips .button {
-  min-height: 2.4rem;
+/* The game moves into what the keyboard leaves of the screen. */
+.frame.is-typing {
+  position: fixed;
+  z-index: 1;
+  top: var(--seen-top);
+  left: 0;
+  width: 100%;
+  height: var(--seen-high);
+  min-height: 0;
 }
 
-.sheet__title {
-  font-variant-numeric: tabular-nums;
+.is-typing > .bar {
+  display: none;
+}
+
+@media (min-width: 761px) and (orientation: landscape) {
+  .is-typing .hud__middle {
+    grid-auto-flow: column;
+    align-items: center;
+  }
 }
 
 .hud__score {
@@ -249,8 +272,97 @@
 }
 
 /* The page with the result says it all. */
-[data-state="over"] :is(.hud__score, .hud__middle, .hud__menu, .hud__side),
-[data-state="yours"] :is(.hud__score, .hud__middle, .hud__menu, .hud__side) {
+[data-state="over"] :is(.hud__score, .hud__middle, .hud__menu, .hud__side, .hud__room),
+[data-state="yours"] :is(.hud__score, .hud__middle, .hud__menu, .hud__side, .hud__room),
+[data-state="paused"] :is(.hud__big, .hud__hint, .hud__menu),
+html:not(.is-wallpaper) [data-state="paused"] :is(.hud__score, .hud__middle, .hud__side) {
+  display: none;
+}
+
+/* Everybody in the room, whoever has the most on top. */
+.hud__room {
+  --line-high: 1.7rem;
+  position: absolute;
+  top: 3.7rem;
+  right: 0.75rem;
+  width: 11.5rem;
+  height: calc(var(--rows, 0) * var(--line-high));
+  padding: 0;
+  margin: 0;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.hud__room li {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  height: var(--line-high);
+  align-items: center;
+  padding-inline: 0.5rem 0.55rem;
+  border-left: 0.4rem solid var(--theirs);
+  background: var(--paper);
+  color: var(--ink);
+  gap: 0.6rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  transform: translateY(calc(var(--place) * var(--line-high)));
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.hud__room .is-me {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.hud__room span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* How much of the word they have. */
+.hud__room i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--theirs);
+  scale: var(--part, 0) 1;
+  transform-origin: 0 50%;
+  transition: scale 160ms ease-out;
+}
+
+/* With little height they stand next to each other at the bottom, in front of the keyboard. */
+.is-tight .hud__room {
+  inset: auto 0 0;
+  width: auto;
+  height: 1.3rem;
+  font-size: 0.65rem;
+}
+
+.is-tight .hud__room li {
+  width: calc(100% / var(--rows, 1));
+  height: 100%;
+  padding-inline: 0.35rem;
+  container-type: inline-size;
+  gap: 0.3rem;
+  transform: translateX(calc(var(--place) * 100%));
+}
+
+@container (max-width: 5rem) {
+  .hud__room span {
+    display: none;
+  }
+}
+
+.is-tight[data-room="yes"] .hud__hint {
+  bottom: 1.8rem;
+}
+
+[data-room="no"] .hud__room,
+.stage--world:has(.sheet:not([hidden])) .hud__room {
   display: none;
 }
 
@@ -264,6 +376,18 @@
 
 [data-mode="idle"] .hud__play {
   display: block;
+}
+
+.hud__type {
+  position: absolute;
+  bottom: 4rem;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.hud__type[hidden],
+.stage--world:not([data-state="count"], [data-state="on"]) .hud__type {
+  display: none;
 }
 
 [data-mode="idle"] [data-pause] {
@@ -354,62 +478,10 @@
   pointer-events: none;
 }
 
-.pop {
-  position: absolute;
-  top: 0;
-  left: 0;
-  margin: 0;
-}
-
-.pop span {
-  display: block;
-  width: max-content;
-  padding: 0.15rem 0.45rem;
-  background: var(--ink);
-  color: var(--paper);
-  font-weight: 600;
-  translate: -50% -50%;
-  animation: pop-word 1100ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.pop--big span {
-  padding: 0.25rem 0.65rem;
-  font-size: 1.35rem;
-}
-
-.pop--bad span {
-  background: #ff4a30;
-  color: #fff;
-}
-
-@keyframes pop-word {
-  0% {
-    opacity: 0;
-    scale: 0.3;
-  }
-
-  14% {
-    opacity: 1;
-    scale: 1.18;
-  }
-
-  26%,
-  66% {
-    opacity: 1;
-    scale: 1;
-  }
-
-  100% {
-    opacity: 0;
-    scale: 0.94;
-  }
-}
-
-@keyframes slam {
-  from {
-    opacity: 0;
-    scale: 1.9;
-  }
+/* Somebody else in the room, in their colour. */
+.pop--theirs span {
+  background: var(--theirs);
+  color: var(--on-theirs);
 }
 
 @keyframes beat {
@@ -428,24 +500,6 @@
   }
 }
 
-/* Pages come in from the left and leave the keyboard next to them in view. */
-.stage--world .sheet {
-  inset: 0 auto 0 0;
-  width: clamp(22rem, 42%, 38rem);
-  justify-content: safe center;
-  padding: clamp(1.25rem, 3vw, 2.75rem);
-  border-right: 1px solid var(--line);
-  scrollbar-width: thin;
-  transition:
-    translate 520ms cubic-bezier(0.7, 0, 0.2, 1),
-    display 520ms allow-discrete;
-}
-
-.stage--world .sheet[hidden] {
-  display: none !important;
-  translate: -101% 0;
-}
-
 .stage--world .panel {
   z-index: 3;
   transition:
@@ -455,14 +509,6 @@
 
 .stage--world .panel[hidden] {
   translate: 101% 0;
-}
-
-.stage--world .detail {
-  width: 100%;
-}
-
-.stage--world .detail__body {
-  font-size: 0.9rem;
 }
 
 .stage--world .sheet .chips .button {
@@ -477,18 +523,17 @@
 
 /* Everything on the first page has to fit without scrolling. */
 .stage--world [data-intro] .buttons {
-  display: grid;
   gap: 0.4rem;
-  grid-template-columns: repeat(3, 1fr);
 }
 
 .stage--world [data-intro] .buttons .button {
+  flex: 1 1 auto;
   padding-inline: 0.4rem;
   white-space: nowrap;
 }
 
-.stage--world [data-intro] .button--main {
-  grid-column: 1 / -1;
+.stage--world [data-intro] .buttons .button--main {
+  flex-basis: 52%;
 }
 
 .stage--world [data-intro] .field {
@@ -506,7 +551,7 @@
   padding-inline: 0.5rem;
 }
 
-.stage--world [data-options] .field:nth-child(-n + 2) {
+.stage--world [data-options] .field:is(:nth-child(-n + 2), :last-child) {
   grid-column: 1 / -1;
 }
 
@@ -523,10 +568,6 @@
 }
 
 @starting-style {
-  .stage--world .sheet:not([hidden]) {
-    translate: -101% 0;
-  }
-
   .stage--world .panel:not([hidden]) {
     translate: 101% 0;
   }
@@ -535,17 +576,6 @@
     opacity: 0;
     translate: 0 0.6rem;
   }
-}
-
-.stage--world .mark {
-  transition:
-    opacity 300ms ease,
-    display 300ms allow-discrete;
-}
-
-.stage--world:not(:has(.sheet:not([hidden]))) .mark {
-  display: none;
-  opacity: 0;
 }
 
 /* ---- results */
@@ -818,21 +848,7 @@
 
 /* ---- phones: no frame round it, and everything where a thumb can reach */
 @media (max-width: 760px), (max-height: 480px) {
-  body {
-    padding: 0;
-    animation: none;
-  }
-
-  .frame--full {
-    height: 100vh;
-    height: 100dvh;
-    border: 0;
-    box-shadow: none;
-  }
-
-  .bar--end,
   .frame:has([data-state="count"], [data-state="on"], [data-state="ending"]) > .bar,
-  .stage--world .mark,
   .hud__menu :is([data-light], [data-sound]),
   .hud__score [data-best] {
     display: none;
@@ -863,46 +879,17 @@
     font-size: 1.4rem;
   }
 
-  .stage--world .sheet__title {
-    font-size: 1.5rem;
-  }
-
-  .stage--world .detail {
-    margin-top: 0.75rem;
-  }
-
-  .stage--world .detail__body {
-    padding-block: 0.7rem;
-    font-size: 0.85rem;
-    line-height: 1.55;
+  .hud__room {
+    --line-high: 1.3rem;
+    top: 4rem;
+    right: auto;
+    left: 0.75rem;
+    width: 8rem;
+    font-size: 0.65rem;
   }
 
   .detail .stars {
     font-size: 2.4rem;
-  }
-
-  /* What you'd press next is always in view. */
-  .stage--world .sheet {
-    padding: 1rem 1rem 0;
-    justify-content: flex-start;
-  }
-
-  .stage--world .detail > .buttons {
-    position: sticky;
-    z-index: 1;
-    bottom: 0;
-    padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--line);
-    margin: 1rem -1rem 0;
-    background: var(--paper);
-  }
-
-  .stage--world .detail > .buttons .button {
-    flex: 1 1 auto;
-  }
-
-  .message:empty {
-    display: none;
   }
 
   .panel__top {
@@ -928,15 +915,6 @@
 }
 
 @media (max-width: 760px), (max-width: 1100px) and (orientation: portrait) {
-  .stage--world .sheet {
-    inset: auto 0 0;
-    width: 100%;
-    height: 66%;
-    border-top: 1px solid var(--line);
-    border-right: 0;
-  }
-
-  .stage--world .sheet[hidden],
   .stage--world .panel[hidden] {
     translate: 0 101%;
   }
@@ -970,7 +948,7 @@
   }
 
   @starting-style {
-    .stage--world :is(.sheet, .panel):not([hidden]) {
+    .stage--world .panel:not([hidden]) {
       translate: 0 101%;
     }
   }
@@ -978,14 +956,6 @@
 
 /* Lying on its side there is hardly any height. */
 @media (max-height: 480px) and (min-width: 761px) {
-  :root {
-    --bar: 2.1rem;
-  }
-
-  .stage--world .sheet {
-    width: 50%;
-  }
-
   .stage--world .panel {
     width: 50%;
   }
@@ -1009,7 +979,10 @@
 /* On the desktop itself there is no frame, and the messages are small cards. */
 .is-wallpaper body {
   padding: 0;
-  animation: none;
+}
+
+.is-wallpaper body::before {
+  display: none;
 }
 
 .is-wallpaper .frame {
@@ -1024,18 +997,31 @@
 }
 
 .is-wallpaper .stage--world .sheet {
+  --in: 2rem;
   inset: 50% auto auto 50%;
   width: min(46rem, 80vw);
+  height: auto;
   max-height: 84vh;
   justify-content: flex-start;
-  padding: 2rem;
+  padding: 2rem 2rem 0;
   border: 1px solid var(--line);
   transform: translate(-50%, -50%);
+  transition:
+    translate var(--slide),
+    opacity 300ms ease,
+    display 520ms allow-discrete;
 }
 
 .is-wallpaper .stage--world .sheet[hidden] {
   opacity: 0;
   translate: 0 -3rem;
+}
+
+@starting-style {
+  .is-wallpaper .stage--world .sheet:not([hidden]) {
+    opacity: 0;
+    translate: 0 3rem;
+  }
 }
 
 .is-wallpaper .stage--world .panel {

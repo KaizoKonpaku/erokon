@@ -1,7 +1,10 @@
 import { setControls } from "../controls.js";
-import "../site.js";
+import { playable } from "../loading.js";
+import { holdStill, onQuiet, reducedMotion, setQuiet } from "../site.js";
 import { Bits } from "./bits.js";
 import { Builder } from "./builder.js";
+import { TANK } from "./cleanup.js";
+import { Contest } from "./contest.js";
 import { cleanLook, Editor } from "./editor.js";
 import { Crowd } from "./folk.js";
 import { Inputs } from "./inputs.js";
@@ -9,9 +12,10 @@ import { buildLand, groundAt } from "./land.js";
 import * as THREE from "./lib/three.js";
 import { EMOTES, freshLook } from "./looks.js";
 import * as noise from "./noise.js";
+import { besides } from "./opening.js";
 import { Pace } from "./pace.js";
 import { button, choices, download, focusPanel, heading, make, note, recall, redraw, remember, row, slider, swatches, toggle } from "./panel.js";
-import { loadKit } from "./person.js";
+import { expect, loadKit } from "./person.js";
 import { Player } from "./player.js";
 import { SHAPES } from "./soft.js";
 import { QUALITY, Stage } from "./stage.js";
@@ -30,7 +34,7 @@ let toldUntil = 0;
 const say = (text, seconds = 3) => { hint.textContent = text; hint.hidden = false; toldUntil = performance.now() + seconds * 1000; };
 
 // ---- getting everything ready
-let stage, pace, land, world, kit, inputs, player, crowd, builder, editor, bits, buggy;
+let stage, pace, land, world, kit, inputs, player, crowd, builder, editor, bits, buggy, contest;
 
 const start = async () => {
   tell("Loading the island…");
@@ -45,42 +49,54 @@ const start = async () => {
     for (const glow of stage.glows ?? []) glow.material.color.set(look.lamps ? "#fff0cf" : "#8a8478");
     if (world) world.sky = name;
   };
-  const people = loadKit();
+  // All of it at the same time: who you are, the sky and the island.
+  const me = recall("me", null) ?? freshLook("male"), people = loadKit();
   people.catch(() => {});
-  await stage.setSky(game.sky);
-  land = await buildLand(stage);
+  expect(me).catch(() => {});
+  [land] = await Promise.all([buildLand(stage), stage.setSky(game.sky)]);
   tell("Loading people…");
   kit = await people;
   world = await World.create(stage, land, bits);
   world.sky = game.sky;
   inputs = new Inputs(canvas);
+  inputs.usesTouch = touch;
   inputs.speed = options.look;
   player = new Player(world, kit, inputs, stage.camera);
   player.vacuum.power = options.vacuum;
   player.teleport(new V(0, groundAt(0, 8) + 0.05, 8));
   player.yaw = Math.PI;
-  const mine = recall("me", null);
-  await player.dress(cleanLook(mine ?? freshLook("male"), kit.sliders.list));
-  tell("Putting the toys out…");
-  ({ buggy } = await setUpToys(world, stage));
+  await player.dress(cleanLook(me, kit.sliders.list));
+  const toys = setUpToys(world, stage);
+  ({ buggy } = toys);
   for (const part of recall("built", []).slice(0, 1500)) world.build({ ...part, yours: true }).catch(() => {});
-  stage.setSky(game.sky);
   crowd = new Crowd(world, kit, player);
   builder = new Builder(world, player);
   editor = new Editor({ player, kit, panel, stage, close: () => shut() });
+  contest = new Contest({ world, player, crowd, bits, say, hud, how: () => (inputs.usesPad ? "hold the right trigger to suck, the left one to shoot it out" : touch || inputs.usesTouch ? "hold act to suck, 2nd to shoot it out" : "hold the left button to suck, the right one to shoot it out"), open: () => { if (game.open !== "clean-up") show("clean-up"); }, refresh: () => { if (game.open === "clean-up") draw("clean-up"); }, shut: () => shut() });
   for (const person of world.people) person.person.floorAt = groundAt;
   player.person.floorAt = groundAt;
   wireUp();
   player.pose(0.016);
+  player.orbit = { yaw: 0.4, pitch: 0.07, zoom: 1, toHigh: 0.55, toFar: 5.2, aside: 0, fov: 34 };
   frame(performance.now());
   tell("");
   for (const element of document.querySelectorAll("[data-go]")) element.disabled = false;
-  find("[data-go='play']").focus({ preventScroll: true });
+  playable();
+  // Somebody sent a link to their room.
+  const invitedTo = () => location.hash.slice(1);
+  const goThere = () => { if (!invitedTo() || invitedTo() === contest.room?.code) return; if (!game.begun) find('[data-go="clean-up"]').click(); contest.meet(invitedTo()); if (game.open !== "clean-up") show("clean-up"); };
+  goThere();
+  addEventListener("hashchange", goThere);
+  // Nobody has to wait for the rest.
   crowd.setCount(options.people ?? stage.level.people);
+  await toys.out;
+  stage.setSky(game.sky);
+  land.sharpen();
 };
 
 // ---- panels
 const PANELS = {
+  "clean-up": () => contest.parts(),
   things: () => {
     const front = (up = 1.2, far = 2.6) => player.at.clone().add(new V(Math.sin(player.eyeYaw) * far, up, Math.cos(player.eyeYaw) * far));
     const soft = (game.softly ??= { shape: "blob", size: 5, softness: 0.6, wobble: 0.7, colour: "#e0457b" });
@@ -114,9 +130,9 @@ const PANELS = {
     slider("speed of time", game.time, { low: 0.05, high: 2, start: 1, show: (n) => `${n.toFixed(2)}×`, input: (time) => { game.time = time; } }),
     slider("people", crowd.want, { high: 30, step: 1, start: stage.level.people, show: (n) => n, input: (n) => { options.people = n; }, done: () => { remember("people-count", options.people); crowd.setCount(options.people); } }),
     slider("vacuum size", player.vacuum.power, { low: 1, high: 5, start: 1, step: 10, show: (n) => `${n.toFixed(1)}×`, input: (power) => { player.vacuum.power = power; remember("vacuum-size", power); } }), note("Above 2 it can pull up what you’ve built, too."),
-    heading("settings"), choices("picture", [...Object.keys(QUALITY).map((name) => [name, name])], stage.quality, (quality) => { options.quality = quality; remember("quality", quality); stage.setQuality(quality); land.setGrass(stage.level.grass); layOut(); }),
+    heading("settings"), choices("picture", [...Object.keys(QUALITY).map((name) => [name, name])], stage.quality, (quality) => { options.quality = quality; remember("quality", quality); stage.setQuality(quality); land.setGrass(stage.level.grass); land.sharpen(); layOut(); }),
     slider("look speed", options.look, { low: 0.2, high: 3, start: 1, show: (n) => `${n.toFixed(1)}×`, input: (speed) => { options.look = inputs.speed = speed; remember("look-speed", speed); } }),
-    row(toggle("sound", !noise.isMuted(), (on) => { noise.mute(!on); showSound(); }), button("take me to the middle", () => { shut(); if (player.riding) player.riding.exit(); player.leaveSeat(); player.teleport(new V(0, groundAt(0, 8) + 0.1, 8)); player.speed.set(0, 0, 0); })),
+    row(toggle("sound", !noise.isMuted(), (on) => setQuiet(!on)), button("take me to the middle", () => { shut(); if (player.riding) player.riding.exit(); player.leaveSeat(); player.teleport(new V(0, groundAt(0, 8) + 0.1, 8)); player.speed.set(0, 0, 0); })),
   ],
   build: () => [
     choices("shape", Object.entries(PARTS), builder.shape, (shape) => { builder.shape = shape; builder.reshape(); }),
@@ -147,18 +163,52 @@ const PANELS = {
   },
   help: () => {
     const keys = [["move", "WASD, arrows", "left stick"], ["look", "mouse", "right stick"], ["run", "shift", "press left stick"], ["jump, swim up", "space", "bottom button"], ["punch, grab, suck, build", "left click, enter", "right trigger"], ["drop, shoot out, remove", "right click", "left trigger"], ["use what’s near", "E", "left button"], ["change tool", "Q, or 1 2 3", "top button"], ["fly", "F", "left shoulder"], ["dance", "G", "right shoulder"], ["fall over", "X", "right button"], ["duck, go down", "Z", ""], ["turn a piece", "R", "press right stick"], ["slow motion", "T", "d-pad left"], ["camera", "V, scroll", "view"], ["character", "C", "d-pad up"], ["things", "tab", "d-pad down"], ["photo", "P", "d-pad right"], ["this list", "H, esc", "menu"]];
-    return [make("table", { className: "keys" }, make("thead", {}, make("tr", {}, ...["", "keys", "controller"].map((text) => make("th", {}, text)))), make("tbody", {}, ...keys.map((line) => make("tr", {}, ...line.map((text) => make("td", {}, text)))))), note("On a phone, the left side of the picture walks and the right side looks around."), row(button("[ keep playing ]", () => shut(), { main: true }), button("my character", () => show("character")))];
+    return [make("table", { className: "keys" }, make("thead", {}, make("tr", {}, ...["", "keys", "controller"].map((text) => make("th", {}, text)))), make("tbody", {}, ...keys.map((line) => make("tr", {}, ...line.map((text) => make("td", {}, text)))))), note("On a phone, the left side of the picture walks and the right side looks around."), row(button("[ keep playing ]", () => shut(), { main: true }), button("my character", () => show("character")), button("the clean-up", () => show("clean-up")))];
   },
 };
+const draw = (name) => redraw(panel, make("div", { className: "panel__top" }, make("h2", {}, name), row(button("[ done ]", () => shut(), { main: true }))), make("div", { className: "panel__body" }, ...PANELS[name]().flat(9).filter(Boolean)));
 
+// The picture slides over to make room for a panel, or for the page it all starts with.
+const shift = { x: 0, y: 0, zoom: 1, toX: 0, toY: 0, toZoom: 1 };
 const layOut = () => {
   stage.resize();
-  const open = Boolean(game.open), wide = area.clientWidth > 760;
-  const { camera } = stage, w = area.clientWidth, h = area.clientHeight;
-  stage.shiftX = open && wide ? panel.offsetWidth / 2 : 0;
-  // On a phone the panel takes the bottom half, so the person gets smaller to fit above it.
-  camera.zoom = game.open === "character" && !wide ? 0.54 : 1;
-  if (open) camera.setViewOffset(w, h, stage.shiftX, wide ? 0 : h * 0.27, w, h); else camera.clearViewOffset();
+  const open = Boolean(game.open), wide = area.clientWidth > 760, beside = besides(area, intro);
+  shift.toX = stage.shiftX = !game.begun ? beside.x : open && wide ? panel.offsetWidth / 2 : 0;
+  shift.toY = !game.begun ? beside.y : open && !wide ? area.clientHeight * 0.27 : 0;
+  // On a phone that takes the bottom half, so the person gets smaller to fit above it.
+  shift.toZoom = game.begun ? (game.open === "character" && !wide ? 0.54 : 1) : beside.isBelow ? 0.6 : 1;
+  slide(shift.begun ? 0 : Infinity);
+  shift.begun = true;
+};
+const slide = (real) => {
+  const { camera } = stage, ease = 1 - Math.exp(-real * 8), w = area.clientWidth, h = area.clientHeight;
+  for (const [now, to] of [["x", "toX"], ["y", "toY"], ["zoom", "toZoom"]]) shift[now] = THREE.MathUtils.lerp(shift[now], shift[to], ease);
+  camera.zoom = shift.zoom;
+  if (Math.abs(shift.x) + Math.abs(shift.y) < 0.5 && !shift.toX && !shift.toY) camera.clearViewOffset(); else camera.setViewOffset(w, h, shift.x, shift.y, w, h);
+};
+
+// From in front of you round to behind you, where you play from.
+let flight = null;
+const takeOff = () => {
+  const { camera } = stage, way = camera.getWorldDirection(new V());
+  flight = { time: 0, side: 0, from: seenFrom(camera, way) };
+};
+const seenFrom = ({ position }, way) => {
+  const x = position.x - player.at.x, z = position.z - player.at.z, far = Math.hypot(x, z);
+  return { round: Math.atan2(x, z), far, high: position.y - player.at.y, look: position.clone().addScaledVector(way, far).sub(player.at) };
+};
+const fly = (real) => {
+  flight.time += real / 1.6;
+  if (flight.time >= 1) { flight = null; return; }
+  const { camera } = stage, { from } = flight, to = seenFrom(camera, camera.getWorldDirection(new V())), t = THREE.MathUtils.smootherstep(flight.time, 0, 1), { lerp } = THREE.MathUtils;
+  let turn = to.round - from.round;
+  // It keeps going the way it started, even when both ways are as long.
+  flight.side ||= Math.atan2(Math.sin(turn), Math.cos(turn)) < 0 ? -1 : 1;
+  while (turn * flight.side < 0) turn += Math.PI * 2 * flight.side;
+  while (Math.abs(turn) > Math.PI * 2) turn -= Math.PI * 2 * flight.side;
+  const round = from.round + turn * t, far = lerp(from.far, to.far, t), x = player.at.x + Math.sin(round) * far, z = player.at.z + Math.cos(round) * far;
+  camera.position.set(x, Math.max(groundAt(x, z) + 0.3, player.at.y + lerp(from.high, to.high, t) + Math.sin(Math.PI * t) * 0.9), z);
+  camera.lookAt(from.look.clone().lerp(to.look, t).add(player.at));
 };
 
 const show = (name, who) => {
@@ -167,6 +217,7 @@ const show = (name, who) => {
   if (name === "character" && (player.ragdoll || player.held || player.riding)) { say("Get up first."); return; }
   game.open = name;
   game.playing = false;
+  contest.pause(true);
   inputs.on = false;
   inputs.clear();
   document.exitPointerLock?.();
@@ -174,6 +225,7 @@ const show = (name, who) => {
   panel.hidden = false;
   area.dataset.panel = name;
   hud.inert = true;
+  hint.hidden = true;
   if (name === "character") {
     player.leaveSeat();
     player.emoting = null;
@@ -182,7 +234,7 @@ const show = (name, who) => {
     editor.open(who ?? player);
   } else {
     if (name === "photo") { game.wasTime = game.time; player.orbit = { yaw: 0.3, pitch: 0.05, zoom: 1, toHigh: 0.55, toFar: 4, aside: 0 }; }
-    redraw(panel, make("div", { className: "panel__top" }, make("h2", {}, name), row(button("[ done ]", () => shut(), { main: true }))), make("div", { className: "panel__body" }, ...PANELS[name]().flat(9)));
+    draw(name);
   }
   layOut();
   focusPanel(panel);
@@ -193,7 +245,10 @@ const shut = (switching = false) => {
   if (!game.open) return;
   if (game.open === "character") { editor.shut(); player.vacuum.show(player.tool === "vacuum"); }
   if (game.open === "photo") { player.orbit = null; game.time = game.wasTime ?? 1; for (const key of Object.keys(player.person.mood)) player.person.mood[key] = 0; }
+  const was = game.open;
   game.open = "";
+  if (was === "clean-up") contest.wasShut();
+  if (switching !== true) contest.pause(false);
   delete area.dataset.panel;
   panel.hidden = true;
   hud.inert = false;
@@ -213,8 +268,6 @@ const takePhoto = () => {
   area.classList.add("is-flashing");
 };
 
-const showSound = () => { find("[data-sound]").textContent = noise.isMuted() ? "[ sound off ]" : "[ sound on ]"; };
-
 // ---- buttons, fingers and controllers
 const wireUp = () => {
   addEventListener("pointerdown", noise.wake, { capture: true });
@@ -226,7 +279,7 @@ const wireUp = () => {
   player.onSay = say;
   player.onEdit = (person) => show("character", person);
   player.onRumble = (strength) => { for (const pad of navigator.getGamepads?.() ?? []) pad?.vibrationActuator?.playEffect?.("dual-rumble", { duration: 160, strongMagnitude: strength, weakMagnitude: strength * 0.6 })?.catch(() => {}); };
-  player.vacuum.onTank = (count) => { find("[data-tank]").textContent = count ? ` (${count})` : ""; };
+  player.vacuum.onTank = (count) => { find("[data-tank]").textContent = contest.isOn ? ` (${count}/${TANK})` : count ? ` (${count})` : ""; };
   showTool();
 
   for (const element of document.querySelectorAll("[data-hold]")) {
@@ -258,17 +311,18 @@ const wireUp = () => {
 
   for (const element of document.querySelectorAll("[data-go]")) element.addEventListener("click", () => {
     noise.wake();
+    if (!reducedMotion.matches) takeOff();
+    player.orbit = null;
     intro.hidden = true;
-    find(".mark").hidden = true;
     hud.hidden = false;
     game.begun = true;
-    if (element.dataset.go === "character") show("character");
+    layOut();
+    if (element.dataset.go !== "play") show(element.dataset.go);
     else { game.playing = inputs.on = true; canvas.focus({ preventScroll: true }); say(touch ? "left side to walk, right side to look" : "click the picture to look around with the mouse", 6); }
   });
-  find("[data-full]").addEventListener("click", () => { if (document.fullscreenElement) document.exitFullscreen(); else document.querySelector(".frame").requestFullscreen?.().catch(() => {}); });
-  find("[data-sound]").addEventListener("click", () => { noise.mute(!noise.isMuted()); showSound(); });
+  onQuiet((value) => noise.mute(value));
 
-  const closing = () => { if (game.open) shut(); else if (game.begun) find('.bar a[href="./"]').focus({ focusVisible: true }); };
+  const closing = () => { if (game.open) shut(); else if (game.begun) find(".bar__home").focus({ focusVisible: true }); else find(".bar__home").click(); };
   addEventListener("keydown", (event) => {
     if (event.key === "Escape" && game.open) { event.preventDefault(); shut(); }
     if (event.target.matches?.("input")) return;
@@ -278,6 +332,7 @@ const wireUp = () => {
   setControls({ back: closing, aim: { isOn: () => game.playing, move: nothing, press: nothing, push: nothing, release: nothing, resize: nothing, leave: nothing, usedPad: nothing } });
   new ResizeObserver(layOut).observe(area);
   addEventListener("pagehide", () => { editor.keepMine(); });
+  holdStill(canvas, () => stage.render(0));
 };
 
 const shortcuts = () => {
@@ -290,8 +345,8 @@ const shortcuts = () => {
   if (hit("vacuum")) player.setTool("vacuum");
   if (hit("build")) player.setTool("build");
   if (hit("tool")) player.setTool({ hands: "vacuum", vacuum: "build", build: "hands" }[player.tool]);
-  if (hit("slow")) { game.slow = !game.slow; say(game.slow ? "slow motion" : "normal speed", 1.2); }
-  if (hit("quiet")) { noise.mute(!noise.isMuted()); showSound(); }
+  if (hit("slow") && !contest.isOn) { game.slow = !game.slow; say(game.slow ? "slow motion" : "normal speed", 1.2); }
+  if (hit("quiet")) setQuiet(!noise.isMuted());
   if (hit("use") && player.tool !== "build") player.use();
   if (hit("turn") && player.tool !== "build" && !player.carrying) player.use(true);
 };
@@ -315,14 +370,14 @@ const showHints = (now) => {
     hint.hidden = !text;
   }
   const spot = new V(), w = area.clientWidth, h = area.clientHeight, seen = new Set();
-  for (const one of crowd?.list ?? []) {
+  for (const one of [...(crowd?.list ?? []), ...contest.pops]) {
     if (!one.words || one.held) continue;
     one.headAt(spot);
     spot.y += 0.32 * one.person.scale.x;
     const far = spot.distanceTo(stage.camera.position);
     spot.project(stage.camera);
     if (spot.z > 1 || far > 26) continue;
-    one.label ??= make("p", { className: "label" });
+    one.label ??= make("p", { className: "label", style: one.colour ? `background: ${one.colour}; color: #fff; font-weight: 700` : "" });
     if (one.label.textContent !== one.words.text) one.label.textContent = one.words.text;
     if (!one.label.parentElement) labels.append(one.label);
     one.label.style.transform = `translate(-50%, -100%) translate(${((spot.x + 1) / 2) * w}px, ${((1 - spot.y) / 2) * h}px)`;
@@ -336,16 +391,22 @@ let last = 0, nextBird = 4000;
 const frame = (now) => {
   requestAnimationFrame(frame);
   if (document.hidden) { last = now; return; }
-  const real = Math.min(0.1, Math.max(0.001, (now - last) / 1000)), delta = Math.min(0.045, real) * game.time * (game.slow ? 0.2 : 1);
+  // Next to the page it starts with, half as many pictures are plenty.
+  if (!game.begun && now - last < 30) return;
+  const real = Math.min(0.1, Math.max(0.001, (now - last) / 1000)), delta = Math.min(0.045, real) * (contest.isHeld ? 0.0001 : contest.isOn ? 1 : game.time * (game.slow ? 0.2 : 1));
   last = now;
   if (game.begun) pace.tick(real);
   inputs.read(real);
   if (game.playing) shortcuts();
   for (const person of world.people) { person.person.wind = options.wind * (bits.rain.visible ? 1.6 : 1); person.person.floorAt ??= groundAt; }
+  if (!game.begun && !reducedMotion.matches) player.orbit.yaw += Math.cos(now / 4200) * 0.075 * real;
   player.update(delta, real);
+  if (flight) fly(real);
+  slide(real);
   crowd?.update(delta);
   builder?.update(inputs);
   world.step(delta);
+  contest.step(delta);
   bits.update(delta, stage.camera, canvas.height);
   land.shared.wind.value = options.wind;
   land.update(delta, player.at);
@@ -361,10 +422,11 @@ const frame = (now) => {
   inputs.end();
 };
 
-if (new URLSearchParams(location.search).has("test")) window.suck = { game, get stage() { return stage; }, get world() { return world; }, get player() { return player; }, get crowd() { return crowd; }, get editor() { return editor; }, get builder() { return builder; }, get inputs() { return inputs; }, get buggy() { return buggy; }, get land() { return land; }, kit: () => kit, show, shut, THREE, noise, groundAt, freshLook, options };
+if (new URLSearchParams(location.search).has("test")) window.suck = { game, get stage() { return stage; }, get world() { return world; }, get player() { return player; }, get crowd() { return crowd; }, get editor() { return editor; }, get builder() { return builder; }, get inputs() { return inputs; }, get buggy() { return buggy; }, get land() { return land; }, get contest() { return contest; }, kit: () => kit, show, shut, THREE, noise, groundAt, freshLook, options };
 
 const trouble = (problem) => {
   console.error(problem);
+  playable();
   const canDraw = Boolean(document.createElement("canvas").getContext("webgl2"));
   tell(!canDraw || !window.DecompressionStream ? "This browser can’t run this one. Try a newer one." : "Something didn’t load. Check your internet, then try again.");
   if (canDraw) status.append(" ", button("[ try again ]", () => location.reload()));

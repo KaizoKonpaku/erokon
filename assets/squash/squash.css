@@ -1,0 +1,61 @@
+/* What the jar adds to play.css: the button that calls the hand. It fills up, and works once it's full. */
+.button.squasher {
+  position: absolute;
+  min-width: 6.4rem;
+  min-height: 2.6rem;
+  background: linear-gradient(90deg, #ffc93c calc(var(--part, 0) * 100%), var(--paper) 0);
+  color: var(--ink);
+  opacity: 1;
+  translate: -100% 0;
+}
+
+.button.squasher.is-tight {
+  min-width: 0;
+  padding-inline: 0.6rem;
+}
+
+.squasher > span {
+  white-space: pre;
+}
+
+.is-tight > span {
+  display: none;
+}
+
+.button.squasher:disabled {
+  color: var(--ink-soft);
+}
+
+.button.squasher:enabled {
+  border-color: #101010;
+  background: #ffc93c;
+  color: #101010;
+  animation: ready 700ms ease-in-out infinite alternate;
+}
+
+/* Fingers don't need to know about the keys. */
+@media (pointer: coarse) {
+  .squasher > span {
+    display: none;
+  }
+}
+
+/* The next one hangs in the middle, so the clock makes room for it. */
+@media (min-aspect-ratio: 1.05) {
+  .stage[data-way="jar"] > .hud > .hud__clock {
+    left: 0.75rem;
+    translate: none;
+  }
+}
+
+@keyframes ready {
+  to {
+    box-shadow: 0 0 0 0.3rem color-mix(in srgb, #ffc93c 45%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button.squasher:enabled {
+    animation: none;
+  }
+}

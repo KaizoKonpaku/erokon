@@ -104,18 +104,26 @@ const cannon = (world, x, z, yaw) => {
     } });
 };
 
+// The light of each lamp is there before the lamp is. Another light later on would stop the picture for a moment.
+export const lampLights = (stage, spots, far, fade, power) => spots.map(([x, z]) => {
+  const light = new THREE.PointLight("#ffc98a", 0, far, fade);
+  light.position.copy(on(x, z, 3.5));
+  light.userData.power = power;
+  stage.lamps.push(light);
+  stage.scene.add(light);
+  return light;
+});
+
 const lamps = async (world, stage) => {
+  const spots = Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * Math.PI * 2 + 0.5; return [Math.cos(a) * (PLAZA - 1.5), Math.sin(a) * (PLAZA - 1.5)]; }), lights = lampLights(stage, spots, 26, 1.7, 42);
   const model = await loadThing("street_lamp_01"), box = new THREE.Box3().setFromObject(model), tall = box.max.y - box.min.y;
-  for (let i = 0; i < 6; i += 1) {
-    const a = (i / 6) * Math.PI * 2 + 0.5, x = Math.cos(a) * (PLAZA - 1.5), z = Math.sin(a) * (PLAZA - 1.5), lamp = model.clone(), group = new THREE.Group().add(lamp);
+  for (const [i, [x, z]] of spots.entries()) {
+    const lamp = model.clone(), group = new THREE.Group().add(lamp), light = lights[i];
     lamp.position.y = -box.min.y;
-    const light = new THREE.PointLight("#ffc98a", 0, 26, 1.7);
     light.position.set(0, tall * 0.9, 0);
-    light.userData.power = 42;
     const glow = mesh(new THREE.SphereGeometry(0.11, 16, 12), new THREE.MeshBasicMaterial({ color: "#ffd9a0" }), 0, tall * 0.87, 0);
     glow.castShadow = false;
     group.add(light, glow);
-    stage.lamps.push(light);
     (stage.glows ??= []).push(glow);
     world.addBody(group, [RAPIER.ColliderDesc.cylinder(tall / 2, 0.11).setTranslation(0, tall / 2, 0)], on(x, z), { fixed: true, stuck: true, label: "lamp", stuff: "metal" });
   }
@@ -226,10 +234,14 @@ export class Buggy {
   }
 }
 
-export const setUpToys = async (world, stage) => {
+// The buggy is there right away, and `out` is when everything else is too.
+export const setUpToys = (world, stage) => {
   trampoline(world, -12.5, -5);
   cannon(world, -16, 6, 2.4);
-  const buggy = new Buggy(world, 17, 4, Math.PI / 2);
+  return { buggy: new Buggy(world, 17, 4, Math.PI / 2), out: putOut(world, stage) };
+};
+
+const putOut = async (world, stage) => {
   await Promise.all([
     seesaw(world, 11.5, -9), wreckingBall(world, 1, -19.5), pins(world, 12, 12.5), lamps(world, stage),
     world.spawn("table", on(-5.5, 3.4, 0.02), { yaw: 0.4 }), world.spawn("bench", on(6, -5.5, 0.02), { yaw: 0.5 }), world.spawn("bench", on(-7, -11, 0.02), { yaw: 0.6 }),
@@ -247,5 +259,4 @@ export const setUpToys = async (world, stage) => {
   world.addSoft({ shape: "blob", size: 11, colour: "#e0457b", at: on(8, 43, 0.4).toArray(), softness: 0.75 });
   world.addSoft({ shape: "donut", size: 6, colour: "#f0a030", at: on(-13, 33, 0.4).toArray(), softness: 0.55 });
   world.addSoft({ shape: "cube", size: 3.2, colour: "#35b06a", at: on(27, 22, 0.4).toArray(), softness: 0.6 });
-  return { buggy };
 };
